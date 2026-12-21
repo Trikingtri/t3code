@@ -2740,6 +2740,8 @@
   "080216bcb7953282": "プレビューブラウザー",
   "cc274ca68179cb42": "エージェントのブラウザーアクセス",
   "f10b70ce3d236ea6": "エージェントにアプリ内のプレビューブラウザーの使用を許可します。",
+  "e76ec9375e6d5841": "Agent computer use",
+  "fd7e3fc45fb24a48": "Allow agents to inspect and control desktop apps via computer_* tools.",
   "053874d81eaeaa89": "使用量の上限",
   "0b9bf3c26e587da8": "使用量の上限後に再開",
   "537b13fd9a0e132a": "使用量の上限がリセットされたら、スレッドを自動的に再開します。自動再開は各スレッドでキャンセルできます。",

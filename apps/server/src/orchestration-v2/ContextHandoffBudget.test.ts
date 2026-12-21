@@ -4,6 +4,7 @@ import {
   type ChatAttachment,
   ContextHandoffId,
   MessageId,
+  PlanId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
@@ -26,6 +27,7 @@ import {
   historyCost,
   historyResponseItems,
   limitCommandOutput,
+  optimizeHandoffItems,
   selectHistory,
   historicalMessage,
 } from "@t3tools/provider-core/server/handoffBudget";
@@ -938,4 +940,110 @@ describe("handoff delivery", () => {
       assert.notMatch(result.context, /(?:^|\s)\/(?:goal|swarm|teamwork)\b/u);
     }),
   );
+
+  it("masks older passing commands, superseded plans, and duplicate file edits during handoff", () => {
+    const base = {
+      threadId,
+      runId: RunId.make("run:opt"),
+      nodeId: null,
+      providerThreadId: providerThread.id,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      status: "completed" as const,
+      title: null,
+      startedAt: now,
+      completedAt: now,
+      updatedAt: now,
+    };
+    const optimized = optimizeHandoffItems([
+      {
+        ...base,
+        id: TurnItemId.make("cmd:old-pass"),
+        ordinal: 1,
+        type: "command_execution",
+        input: "vp test",
+        output: "pass ".repeat(200),
+        exitCode: 0,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("cmd:old-fail"),
+        ordinal: 2,
+        type: "command_execution",
+        input: "vp check",
+        output: "FAIL: type error ".repeat(40),
+        exitCode: 1,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("cmd:latest-pass"),
+        ordinal: 3,
+        type: "command_execution",
+        input: "vp test final",
+        output: "all 42 tests passed ".repeat(30),
+        exitCode: 0,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("plan:v1"),
+        planId: PlanId.make("plan:v1"),
+        ordinal: 4,
+        type: "proposed_plan",
+        streaming: false,
+        markdown: "# Old Draft Plan\n" + "detail ".repeat(120),
+      },
+      {
+        ...base,
+        id: TurnItemId.make("plan:v2"),
+        planId: PlanId.make("plan:v2"),
+        ordinal: 5,
+        type: "proposed_plan",
+        streaming: false,
+        markdown: "# Final Plan\n" + "step ".repeat(120),
+      },
+      {
+        ...base,
+        id: TurnItemId.make("edit:1"),
+        ordinal: 6,
+        type: "file_change",
+        fileName: "src/app.ts",
+        changes: [{ operation: "update", path: "src/app.ts" }],
+      },
+      {
+        ...base,
+        id: TurnItemId.make("edit:2"),
+        ordinal: 7,
+        type: "file_change",
+        fileName: "src/app.ts",
+        changes: [{ operation: "update", path: "src/app.ts" }],
+      },
+    ]);
+
+    assert.equal(optimized.length, 6);
+    const oldPass = optimized[0]!;
+    const oldFail = optimized[1]!;
+    const latestPass = optimized[2]!;
+    const oldPlan = optimized[3]!;
+    const finalPlan = optimized[4]!;
+    const finalEdit = optimized[5]!;
+    if (
+      oldPass.type !== "command_execution" ||
+      oldFail.type !== "command_execution" ||
+      latestPass.type !== "command_execution" ||
+      oldPlan.type !== "proposed_plan" ||
+      finalPlan.type !== "proposed_plan" ||
+      finalEdit.type !== "file_change"
+    ) {
+      return assert.fail("Unexpected item types");
+    }
+    assert.include(oldPass.output ?? "", "[output masked:");
+    assert.include(oldPass.output ?? "", "cmd:old-pass");
+    assert.include(oldFail.output ?? "", "FAIL: type error");
+    assert.include(latestPass.output ?? "", "all 42 tests passed");
+    assert.include(oldPlan.markdown, "# Old Draft Plan");
+    assert.include(oldPlan.markdown, "[superseded plan masked:");
+    assert.notInclude(finalPlan.markdown, "[superseded plan masked:");
+    assert.equal(finalEdit.id, TurnItemId.make("edit:2"));
+  });
 });

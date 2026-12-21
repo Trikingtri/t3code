@@ -8,14 +8,18 @@ import {
   MIN_CODE_FONT_SIZE,
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
+  type ResponseFontStyle,
 } from "@t3tools/contracts";
 
 export const DEFAULT_SANS_FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+  '"Anthropic Sans", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+
+export const DEFAULT_SERIF_FONT_STACK =
+  '"Anthropic Serif", "Source Serif 4", "Newsreader", "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, Cambria, "Times New Roman", serif';
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.
 export const DEFAULT_CODE_FONT_STACK =
-  '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
+  '"Anthropic Mono", "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
 
 export const TYPOGRAPHY_ADVANCED_STORAGE_KEY = "t3code:typography-advanced";
 
@@ -62,6 +66,7 @@ export interface AppearanceFontPreferences {
   readonly sans: string;
   readonly code: string;
   readonly composer: string;
+  readonly responseStyle?: ResponseFontStyle;
   readonly sizeInterface: number;
   readonly sizePrompt: number;
   readonly sizeCode: number;
@@ -96,6 +101,12 @@ export function applyAppearanceFontVariables(
     root.style.removeProperty("--list-marker-sans");
   } else {
     root.style.setProperty("--list-marker-sans", `${(markerWidth / PROBE_FONT_SIZE).toFixed(3)}em`);
+  }
+
+  if (preferences.responseStyle === "serif") {
+    root.style.setProperty("--font-prose", DEFAULT_SERIF_FONT_STACK);
+  } else {
+    root.style.setProperty("--font-prose", "var(--font-sans)");
   }
 
   root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;

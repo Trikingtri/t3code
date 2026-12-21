@@ -77,6 +77,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentComputerUse",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -741,6 +742,11 @@ export function ServerSettingsScreen() {
                 "enableAgentBrowserAccess",
                 m(msg("Agent browser access")),
                 m(msg("Allow agents to use the in-app preview browser.")),
+              )}
+              {toggle(
+                "enableAgentComputerUse",
+                m(msg("Agent computer use")),
+                m(msg("Allow agents to inspect and control desktop apps via computer_* tools.")),
               )}
             </GroupedSection>
             {!projectSelected && autoSettleRef !== null ? (

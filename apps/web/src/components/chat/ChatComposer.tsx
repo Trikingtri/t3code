@@ -286,6 +286,8 @@ import {
   ComposerPrimaryActions,
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { ComposerTokenEfficiencyPill } from "./ComposerTokenEfficiencyPill";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
@@ -540,6 +542,7 @@ export interface ChatComposerProps {
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
   resumeCompactionTokens: number | null;
+  contextWindow?: ContextWindowSnapshot | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -5439,6 +5442,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {props.contextWindow ? (
+                  <div className="me-1 hidden sm:flex">
+                    <ComposerTokenEfficiencyPill contextWindow={props.contextWindow} />
+                  </div>
+                ) : null}
                 {keys.length > 0 ? (
                   <Button
                     type="button"

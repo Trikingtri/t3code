@@ -1140,6 +1140,48 @@ function AgentBrowserAccessSetting() {
   );
 }
 
+function AgentComputerUseSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const { scope } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
+
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["enableAgentComputerUse"]}
+      {...searchableSetting("agent-computer-use")}
+      description={
+        isProjectScope
+          ? gt`Allow agents in this project to inspect and control desktop apps via computer_* tools. Applies when the agent session next starts.`
+          : gt`Allow agents to inspect and control desktop apps via computer_* tools. Requires Accessibility and Screen Recording permissions. Projects can override it.`
+      }
+      resetAction={
+        settings.enableAgentComputerUse !== DEFAULT_SERVER_SETTINGS.enableAgentComputerUse ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset agent computer use to default`}
+            onClick={() =>
+              updateSettings({
+                enableAgentComputerUse: DEFAULT_SERVER_SETTINGS.enableAgentComputerUse,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["enableAgentComputerUse"]}
+          aria-label={gt`Agent computer use`}
+          checked={settings.enableAgentComputerUse}
+          onCheckedChange={(enabled) => updateSettings({ enableAgentComputerUse: enabled })}
+        />
+      }
+    />
+  );
+}
+
 function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1694,6 +1736,7 @@ export function BrowserSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
         <AgentBrowserAccessSetting />
+        <AgentComputerUseSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
         <SettingsUnavailableGroup message={desktopOnlyMessage}>

@@ -42,6 +42,78 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
   readonly updatedAt: string;
 };
 
+export type ContextTokenEfficiencyTone = "normal" | "warning" | "critical";
+
+export interface ContextTokenEfficiencySummary {
+  readonly usedTokens: number;
+  readonly maxTokens: number | null;
+  readonly usedPercent: number | null;
+  readonly inputTokens: number | null;
+  readonly cachedInputTokens: number | null;
+  readonly uncachedInputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly cacheHitPercent: number | null;
+  readonly autoCompactThreshold: number | null;
+  readonly tone: ContextTokenEfficiencyTone;
+  readonly compactionRecommended: boolean;
+}
+
+/** Shared context fullness and prompt-cache savings metrics for web, desktop, and mobile HUDs. */
+export function summarizeContextTokenEfficiency(
+  usage: ContextWindowSnapshot | null | undefined,
+): ContextTokenEfficiencySummary | null {
+  if (usage == null) return null;
+  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+  const usedPercent =
+    maxTokens !== null && usage.usedPercentage !== null
+      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
+      : null;
+  const inputTokens =
+    usage.inputTokens != null && usage.inputTokens >= 0 ? usage.inputTokens : null;
+  const cachedInputTokens =
+    usage.cachedInputTokens != null && usage.cachedInputTokens >= 0
+      ? usage.cachedInputTokens
+      : null;
+  const outputTokens =
+    usage.outputTokens != null && usage.outputTokens >= 0 ? usage.outputTokens : null;
+  const cacheHitPercent =
+    inputTokens !== null && inputTokens > 0 && cachedInputTokens !== null
+      ? Math.round(Math.max(0, Math.min(100, (cachedInputTokens / inputTokens) * 100)))
+      : null;
+  const uncachedInputTokens =
+    inputTokens !== null && cachedInputTokens !== null
+      ? Math.max(0, inputTokens - cachedInputTokens)
+      : inputTokens;
+  const autoCompactThreshold =
+    usage.autoCompactThreshold != null && usage.autoCompactThreshold > 0
+      ? usage.autoCompactThreshold
+      : null;
+  const nearAutoCompact =
+    autoCompactThreshold !== null && usage.usedTokens >= autoCompactThreshold * 0.85;
+  const tone: ContextTokenEfficiencyTone =
+    (usedPercent !== null && usedPercent >= 90) ||
+    (autoCompactThreshold !== null && usage.usedTokens >= autoCompactThreshold * 0.95)
+      ? "critical"
+      : (usedPercent !== null && usedPercent >= 75) || nearAutoCompact
+        ? "warning"
+        : "normal";
+  const compactionRecommended = tone !== "normal" || (usedPercent !== null && usedPercent >= 70);
+
+  return {
+    usedTokens: usage.usedTokens,
+    maxTokens,
+    usedPercent,
+    inputTokens,
+    cachedInputTokens,
+    uncachedInputTokens,
+    outputTokens,
+    cacheHitPercent,
+    autoCompactThreshold,
+    tone,
+    compactionRecommended,
+  };
+}
+
 /** Provider turns outside rewound runs, whose usage describes context the conversation dropped. */
 export function keptProviderTurns(
   projection: Pick<ThreadStructure, "providerTurns" | "runs" | "attempts">,

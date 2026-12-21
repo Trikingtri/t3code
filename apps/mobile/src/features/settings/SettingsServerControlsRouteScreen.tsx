@@ -73,6 +73,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentComputerUse",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -435,6 +436,17 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     value={uniform("enableAgentBrowserAccess")}
                     disabled={disabledFor("enableAgentBrowserAccess")}
                     onValueChange={(value) => write({ enableAgentBrowserAccess: value })}
+                  />
+                  <SettingsSwitchRow
+                    icon="desktopcomputer"
+                    label={gt`Agent computer use`}
+                    subtitle={managedSubtitle(
+                      "enableAgentComputerUse",
+                      gt`Allow agents to inspect and control desktop apps via computer_* tools.`,
+                    )}
+                    value={uniform("enableAgentComputerUse")}
+                    disabled={disabledFor("enableAgentComputerUse")}
+                    onValueChange={(value) => write({ enableAgentComputerUse: value })}
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />

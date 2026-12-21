@@ -85,6 +85,7 @@ type TypographySettings = Pick<
   | "fontFamilyComposer"
   | "fontFamilyCode"
   | "fontFamilyTerminal"
+  | "responseFontStyle"
   | "fontSizeInterface"
   | "fontSizePrompt"
   | "fontSizeCode"
@@ -100,6 +101,9 @@ export function getChangedTypographySettingLabels(
     ...(settings.fontFamilySans !== DEFAULT_UNIFIED_SETTINGS.fontFamilySans ||
     settings.fontSizeInterface !== DEFAULT_UNIFIED_SETTINGS.fontSizeInterface
       ? [resolve(msg("Interface font"))]
+      : []),
+    ...(settings.responseFontStyle !== DEFAULT_UNIFIED_SETTINGS.responseFontStyle
+      ? [resolve(msg("Response font"))]
       : []),
     ...(settings.fontFamilyComposer !== DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer ||
     settings.fontSizePrompt !== DEFAULT_UNIFIED_SETTINGS.fontSizePrompt

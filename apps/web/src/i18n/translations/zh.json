@@ -7677,7 +7677,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ]
       }
@@ -8893,6 +8897,8 @@
   "0ed645b93e33d0b7": "快速",
   "12cf096dc7f93d43": "标准",
   "1ed68d1bf9db2d7a": "没有可选的推理强度",
+  "4f522cc8d5b1f737": [["pct"], "% used"],
+  "5a6f5f9961f4e884": [["pct"], "% left"],
   "c4a614427d045f96": "取消",
   "b4707ca271ed6492": "拒绝",
   "bf587ec07350b1ba": "本次会话始终允许",
@@ -9005,6 +9011,24 @@
     },
     " 即可暂存。"
   ],
+  "341b13e9aebb0135": [["used"], "% · ", ["cached"], "% cached"],
+  "e1e1855d69212bbc": [["used"], "%"],
+  "0f996da899b2e029": [["used"], " · ", ["cached"], "% cached"],
+  "5321f7ac67985dc9": ["Context usage and prompt cache efficiency: ", ["label"]],
+  "71b9b6b314f677c7": ["Context: ", ["used"], " / ", ["max"], " (", ["pct"], "%)"],
+  "2058212095a4c405": ["Context: ", ["used"], " tokens"],
+  "a187b69d85c1a371": [
+    "Prompt cache: ",
+    ["pct"],
+    "% cached (",
+    ["cached"],
+    " / ",
+    ["input"],
+    " input)"
+  ],
+  "68df594fd541de5d": ["Input: ", ["input"], " tokens"],
+  "85eaca4d5fc71a53": ["Output: ", ["output"], " tokens"],
+  "8c484b3b56110c8b": "Context is getting full. Run /compact or start a fresh thread to save tokens.",
   "07937f191225f79b": [
     [
       "count",
@@ -9900,6 +9924,7 @@
   "a082cfba804653ff": ["上下文：已使用 ", ["used"], "%"],
   "c881c77ced4aa81e": ["上下文：已使用 ", ["usedTokens"], " token"],
   "e284d76bb8a2f715": [["used"], " / ", ["max"], " token"],
+  "cbd8ce9933363b65": ["Input: ", ["tokens"], ", ", ["cached"], " cached (", ["pct"], "%)"],
   "95937b8d260b6a03": ["窗口剩余 ", ["timeLeft"], "%"],
   "faee49a94a7f52f7": [["duration"], " 后重置 · ", ["time"]],
   "97e259062514b692": ["剩余 ", ["left"], "%"],
@@ -10302,6 +10327,28 @@
   "46119b67f9a0235a": [["time"], " 自动继续"],
   "d476966d0432c477": ["已于 ", ["time"], " 重置"],
   "48ccf4190b671dc7": [["time"], " 重置"],
+  "dc9940440568ca3d": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% used. Click for all model limits."
+  ],
+  "8a164c288822d84a": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% left. Click for all model limits."
+  ],
+  "8fe56b4703f42cbd": "Showing used",
+  "cf02585ee8610d30": "Showing left",
+  "416d9d74ff873dd2": "Model usage limits",
+  "2543655df54b5176": "Active",
+  "f6f5ca71b256c71f": "5h session & weekly windows",
+  "92874fdfbbe5ae1a": "Full usage",
   "80dfbd830cae1af9": "重置时间未知，请手动重试",
   "79a3055f03746fc2": "已达到 ChatGPT 用量上限",
   "17c5901350cb0438": "你已达到工作区允许在其他应用中使用 ChatGPT 套餐的上限。",
@@ -12630,7 +12677,17 @@
   "ec4bf0bce12d6b9c": "正在关联…",
   "3e42814d5a07cf27": "关联",
   "2fa87a620c5db1e0": "关联 PR",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " 想要合并到 ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 想要合并到 ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "无法保存维护者权限",
   "0132728080519974": [
     "复制 ",
@@ -14186,7 +14243,14 @@
   "90084d8fffa782d8": "由你关联",
   "d7ed527e069220cf": "从本会话创建",
   "8f6d43742110dd63": "由智能体关联",
-  "a3d03da7c8b9912e": ["关联于", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "关联于",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "在堆叠中发现",
   "edd5611a96a67013": "已忽略",
   "3d6039f3e56f6448": "等待托管平台状态",
@@ -14212,8 +14276,24 @@
   "4b45e056cfaefaf6": "从会话中忽略",
   "5f029a6440de2840": "已关联项不可用",
   "f4c3f09d10b451b3": "此会话的环境不可用。",
-  "d2645d42c8609ac7": [["count", "plural", { "other": ["已关联 ", ["count"], " 个"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], " 个开放"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已关联 ", ["count"], " 个"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个开放"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "关注中：检查完成、有人评论或分支出现冲突时，智能体会被唤醒",
   "15a560968264b0ed": "打开",
   "a4e0e1e0bad3dcd8": "没有已关联的 PR",
@@ -14857,7 +14937,15 @@
   "e05df18a60c4310e": "共享策略",
   "1a242d5421628927": "控制后台任务达到设定间隔后是否允许运行。",
   "77fdf9a4e5c0285d": "在后台刷新远程分支状态。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "提供方状态检查间隔",
   "bae66b38e31db722": "刷新提供方的可用状态、版本和认证状态。模型目录是否更新取决于“提供方更新检查”设置。",
   "4105164e21ea3baf": "主机电源监测",
@@ -16098,6 +16186,10 @@
   "b8769de4131b9f99": "允许智能体使用共享浏览器。项目可以覆盖此设置。",
   "02115dc63dd76d95": "重置默认浏览器访问权限为默认值",
   "cc274ca68179cb42": "智能体浏览器访问",
+  "569576c36f78a4a4": "Allow agents in this project to inspect and control desktop apps via computer_* tools. Applies when the agent session next starts.",
+  "7c7a4feb061ac89b": "Allow agents to inspect and control desktop apps via computer_* tools. Requires Accessibility and Screen Recording permissions. Projects can override it.",
+  "db1e08461795dfad": "Reset agent computer use to default",
+  "e76ec9375e6d5841": "Agent computer use",
   "3d0196e1070ccbe0": "智能体打开浏览器或设备时（除非智能体另有要求）以及你关闭右侧面板时显示浮动预览。",
   "764b9b9c1633148c": "重置自动显示浮动预览为默认值",
   "895464babf5c9670": "自动显示浮动预览",
@@ -17767,6 +17859,7 @@
   "57943d12141efe5b": "提示词字体预览",
   "854fe94fefc3a156": "终端字体预览",
   "be28117a8a56a863": "界面字体",
+  "d68bf15124a1e4a0": "Response font",
   "75824e151ce4baeb": "提示词字体",
   "116978c1acb7c03c": "代码字体",
   "4cd47a014ad813a1": "终端字体",
@@ -19463,6 +19556,10 @@
   "59fc7da969abeb76": "默认对代码块、差异和文件预览中的长行自动换行。",
   "2f235e2cee4e0fa0": "重置自动换行为默认值",
   "dd67785d7253cec3": "默认对代码、差异和文件预览自动换行",
+  "937a11f08e29be9a": "Serif",
+  "33b961b26c87d37b": "Sans",
+  "4dfe3babd7e169bd": "Font style used for assistant replies (Claude-style editorial serif or clean sans).",
+  "0b81cc655b8dc8e4": "Reset response font to default",
   "34396a05933bcb3e": "分别设置提示词、代码和终端字体，而非共用一种等宽字体。",
   "932e49c46f8e0f81": "分别设置字体",
   "cad6c828ced1ad68": "等宽字体",
@@ -19854,6 +19951,7 @@
   "d588ba32a73e7116": "latex tex katex 方程 公式 markdown",
   "083607c9731cf2e5": "dev nightly latest 渠道 插图 胶囊 标签 隐藏 无",
   "d63f5cf5fed19b5b": "排版 字体 字号 系统 无衬线",
+  "9849ce0bd6a1da38": "typography serif sans prose claude assistant reply",
   "12133f2f0cd67b83": "排版 字体 字号 输入框 输入",
   "f6fb2301f2796641": "排版 字体 字号 等宽 代码块 差异 文件预览",
   "a129ff57c65b1a19": "排版 字体 字号 等宽 输出",
@@ -19968,6 +20066,7 @@
   "d0a704131bf21945": "工具 tools mcp 服务器 添加 编辑 移除 登录 退出 oauth 网关 连接器 令牌 撤销",
   "152ac21fae301582": "导入 mcp 服务器 claude codex grok cursor kiro antigravity 配置",
   "9218dce2812c9f0d": "允许 禁用 启用 打开 操控 预览 工具 智能体会话 项目 覆盖",
+  "d922a9dcb60e4e7b": "allow desktop automation screen screenshot click keyboard accessibility xa11y computer",
   "81aca3de1b2118ca": "设备 主机 ssh 远程 mac mini 身份 密钥 连接 eas expo 云 simlock 池 网关 本地 模拟器",
   "13af20be1cca2a7e": "允许智能体使用设备",
   "6acc981c55b72099": "允许 模拟器 ios android 操控 工具 智能体会话",
@@ -21966,7 +22065,6 @@
   "00965e5fc25107db": ["中断 (", ["shortcut"], ")"],
   "d01cbbcbbb3545c6": "上移",
   "020d18c320e5dd3f": "下移",
-  "f706aecb14cff5d5": ["输入：", ["tokens"], ", ", ["cached"], " 已缓存"],
   "4dfea773d58f15a8": ["输入：", ["tokens"]],
   "a9de1f058a7e1f55": ["输出：", ["tokens"]],
   "eaf3beb8101eccd9": "未选择任何选项",
@@ -22007,8 +22105,24 @@
   "f98a3eced4876b0c": "娱乐与生活",
   "99787fcc8906b220": "表情",
   "9f218771174cc38d": "字母图标",
-  "d181b3bad4079daa": [["count", "plural", { "other": ["已撰写 ", ["count"], " 份 T3 反馈"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"] }]],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
   "99d5c1ebf7b55fa5": [
     [
       "status",
@@ -22023,8 +22137,24 @@
       }
     ]
   ],
-  "7691b8f075264bbf": [["count", "plural", { "other": ["已搜索 T3 工具 ", ["count"], " 次"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "other": ["尝试搜索 T3 工具 ", ["count"], " 次"] }]],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "0bbbf11cb77ddc50": [
     [
       "status",
@@ -22098,8 +22228,22 @@
   "a0a40e4f3b7652dd": [["label"], "条目"],
   "6bfbb7478e35f0f6": "词典",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": ["（经由 ", { "i": 3, "v": "v" }, "）"] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        "（经由 ",
+        {
+          "i": 3,
+          "v": "v"
+        },
+        "）"
+      ]
+    }
   ],
   "1d39176684bf17b3": "无法插入技能说明。请选择完整且可读的本地技能文件。",
   "c626556267b04869": "听写内容未发送。请先安全保存或移除原草稿中的密钥，然后重新发送。",
@@ -22123,9 +22267,23 @@
     " 所有者的设置。"
   ],
   "a21254b9f28477f8": [["repository"], " 使用的 ", ["label"], " 账户"],
-  "ee6b90e6f14ca6b5": ["默认（", { "t": "RedactedLogin", "i": 1 }, "）"],
+  "ee6b90e6f14ca6b5": [
+    "默认（",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    "）"
+  ],
   "affaa9baf4210546": "默认",
-  "9074ac3bf0bf490a": ["此登录账户已不再登录，因此 ", { "i": 1, "v": "v" }, " 使用默认账户。"],
+  "9074ac3bf0bf490a": [
+    "此登录账户已不再登录，因此 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 使用默认账户。"
+  ],
   "4e1b110c75783939": "清除覆盖",
   "8c55d525001ecbb6": "仓库所有者",
   "4e15e440ba9dc3f5": "仓库",

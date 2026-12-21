@@ -8442,7 +8442,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8451,7 +8455,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9739,6 +9747,8 @@
   "0ed645b93e33d0b7": "Rápido",
   "12cf096dc7f93d43": "Padrão",
   "1ed68d1bf9db2d7a": "Nenhum nível de esforço",
+  "4f522cc8d5b1f737": [["pct"], "% used"],
+  "5a6f5f9961f4e884": [["pct"], "% left"],
   "c4a614427d045f96": "Cancelar",
   "b4707ca271ed6492": "Recusar",
   "bf587ec07350b1ba": "Sempre permitir nesta sessão",
@@ -9868,6 +9878,24 @@
     },
     " com um prompt no editor de mensagens para guardá-lo."
   ],
+  "341b13e9aebb0135": [["used"], "% · ", ["cached"], "% cached"],
+  "e1e1855d69212bbc": [["used"], "%"],
+  "0f996da899b2e029": [["used"], " · ", ["cached"], "% cached"],
+  "5321f7ac67985dc9": ["Context usage and prompt cache efficiency: ", ["label"]],
+  "71b9b6b314f677c7": ["Context: ", ["used"], " / ", ["max"], " (", ["pct"], "%)"],
+  "2058212095a4c405": ["Context: ", ["used"], " tokens"],
+  "a187b69d85c1a371": [
+    "Prompt cache: ",
+    ["pct"],
+    "% cached (",
+    ["cached"],
+    " / ",
+    ["input"],
+    " input)"
+  ],
+  "68df594fd541de5d": ["Input: ", ["input"], " tokens"],
+  "85eaca4d5fc71a53": ["Output: ", ["output"], " tokens"],
+  "8c484b3b56110c8b": "Context is getting full. Run /compact or start a fresh thread to save tokens.",
   "07937f191225f79b": [
     [
       "count",
@@ -10792,6 +10820,7 @@
   "a082cfba804653ff": ["Contexto: ", ["used"], "% usado"],
   "c881c77ced4aa81e": ["Contexto: ", ["usedTokens"], " tokens usados"],
   "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],
+  "cbd8ce9933363b65": ["Input: ", ["tokens"], ", ", ["cached"], " cached (", ["pct"], "%)"],
   "95937b8d260b6a03": [["timeLeft"], "% da janela restante"],
   "faee49a94a7f52f7": ["Renova em ", ["duration"], " · ", ["time"]],
   "97e259062514b692": [["left"], "% restante"],
@@ -11204,6 +11233,28 @@
   "46119b67f9a0235a": ["Retoma ", ["time"]],
   "d476966d0432c477": ["Renovado ", ["time"]],
   "48ccf4190b671dc7": ["Renova ", ["time"]],
+  "dc9940440568ca3d": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% used. Click for all model limits."
+  ],
+  "8a164c288822d84a": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% left. Click for all model limits."
+  ],
+  "8fe56b4703f42cbd": "Showing used",
+  "cf02585ee8610d30": "Showing left",
+  "416d9d74ff873dd2": "Model usage limits",
+  "2543655df54b5176": "Active",
+  "f6f5ca71b256c71f": "5h session & weekly windows",
+  "92874fdfbbe5ae1a": "Full usage",
   "80dfbd830cae1af9": "Horário de renovação indisponível; tente novamente manualmente",
   "79a3055f03746fc2": "Limite de uso do ChatGPT atingido",
   "17c5901350cb0438": "Você atingiu o limite do seu workspace para usar o plano do ChatGPT em outros apps.",
@@ -13677,7 +13728,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15337,7 +15398,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15370,10 +15438,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16066,7 +16148,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -17381,6 +17472,10 @@
   "b8769de4131b9f99": "Permite que os agentes usem o navegador compartilhado. Os projetos podem substituir isso.",
   "02115dc63dd76d95": "Redefinir o acesso padrão ao navegador para o padrão",
   "cc274ca68179cb42": "Acesso dos agentes ao navegador",
+  "569576c36f78a4a4": "Allow agents in this project to inspect and control desktop apps via computer_* tools. Applies when the agent session next starts.",
+  "7c7a4feb061ac89b": "Allow agents to inspect and control desktop apps via computer_* tools. Requires Accessibility and Screen Recording permissions. Projects can override it.",
+  "db1e08461795dfad": "Reset agent computer use to default",
+  "e76ec9375e6d5841": "Agent computer use",
   "3d0196e1070ccbe0": "Mostra a pré-visualização flutuante quando um agente abre um navegador ou dispositivo, a menos que o agente diga o contrário, e quando você fecha o painel direito.",
   "764b9b9c1633148c": "Redefinir \"Mostrar pré-visualização flutuante automaticamente\" para o padrão",
   "895464babf5c9670": "Mostrar pré-visualização flutuante automaticamente",
@@ -19112,6 +19207,7 @@
   "57943d12141efe5b": "Pré-visualização da fonte do prompt",
   "854fe94fefc3a156": "Pré-visualização da fonte do terminal",
   "be28117a8a56a863": "Fonte da interface",
+  "d68bf15124a1e4a0": "Response font",
   "75824e151ce4baeb": "Fonte do prompt",
   "116978c1acb7c03c": "Fonte do código",
   "4cd47a014ad813a1": "Fonte do terminal",
@@ -20858,6 +20954,10 @@
   "59fc7da969abeb76": "Quebra linhas longas em blocos de código, diffs e pré-visualizações de arquivos por padrão.",
   "2f235e2cee4e0fa0": "Redefinir a quebra de linha para o padrão",
   "dd67785d7253cec3": "Quebrar linhas no código, nos diffs e nas pré-visualizações de arquivos por padrão",
+  "937a11f08e29be9a": "Serif",
+  "33b961b26c87d37b": "Sans",
+  "4dfe3babd7e169bd": "Font style used for assistant replies (Claude-style editorial serif or clean sans).",
+  "0b81cc655b8dc8e4": "Reset response font to default",
   "34396a05933bcb3e": "Define as fontes do prompt, do código e do terminal separadamente em vez de uma única fonte monoespaçada.",
   "932e49c46f8e0f81": "Fontes separadas",
   "cad6c828ced1ad68": "Fonte monoespaçada",
@@ -21273,6 +21373,7 @@
   "d588ba32a73e7116": "latex tex katex equações fórmulas markdown",
   "083607c9731cf2e5": "dev nightly latest canal arte pílula rótulo ocultar nenhum",
   "d63f5cf5fed19b5b": "tipografia família tamanho sistema sans",
+  "9849ce0bd6a1da38": "typography serif sans prose claude assistant reply",
   "12133f2f0cd67b83": "tipografia família tamanho editor de mensagens entrada",
   "f6fb2301f2796641": "tipografia família tamanho monoespaçada blocos de código diffs pré-visualizações de arquivos",
   "a129ff57c65b1a19": "tipografia família tamanho monoespaçada saída",
@@ -21387,6 +21488,7 @@
   "d0a704131bf21945": "ferramentas tools mcp servidor adicionar editar remover entrar sair oauth gateway conector token revogar",
   "152ac21fae301582": "importar mcp servidores claude codex grok cursor kiro antigravity configuração",
   "9218dce2812c9f0d": "permitir desativar ativar abrir controlar ferramentas de pré-visualização sessões substituição por projeto",
+  "d922a9dcb60e4e7b": "allow desktop automation screen screenshot click keyboard accessibility xa11y computer",
   "81aca3de1b2118ca": "dispositivo hosts ssh remoto mac mini identidade chave conexão eas expo nuvem simlock pool gateway simuladores locais",
   "13af20be1cca2a7e": "Agentes podem usar dispositivos",
   "6acc981c55b72099": "permitir simulador emulador ios android controlar ferramentas sessões",
@@ -23566,7 +23668,6 @@
   "00965e5fc25107db": ["Interromper (", ["shortcut"], ")"],
   "d01cbbcbbb3545c6": "Mover para cima",
   "020d18c320e5dd3f": "Mover para baixo",
-  "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " em cache"],
   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Saída: ", ["tokens"]],
   "eaf3beb8101eccd9": "Nenhuma opção selecionada",
@@ -23744,8 +23845,21 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "c626556267b04869": "O ditado não foi enviado. Proteja ou remova as chaves do rascunho original e envie novamente.",
@@ -23769,11 +23883,21 @@
     " nas configurações de Controle de versão."
   ],
   "a21254b9f28477f8": ["Conta do ", ["label"], " para ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Padrão (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Padrão (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Padrão",
   "9074ac3bf0bf490a": [
     "Este login não está mais conectado, então ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " usa a conta padrão."
   ],
   "4e1b110c75783939": "Remover substituição",

@@ -8271,7 +8271,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8280,7 +8284,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9556,6 +9564,8 @@
   "0ed645b93e33d0b7": "Fast",
   "12cf096dc7f93d43": "Standard",
   "1ed68d1bf9db2d7a": "No effort levels",
+  "4f522cc8d5b1f737": [["pct"], "% used"],
+  "5a6f5f9961f4e884": [["pct"], "% left"],
   "c4a614427d045f96": "Cancel",
   "b4707ca271ed6492": "Decline",
   "bf587ec07350b1ba": "Always allow this session",
@@ -9673,6 +9683,24 @@
     },
     " with a prompt in the composer to stash it."
   ],
+  "341b13e9aebb0135": [["used"], "% · ", ["cached"], "% cached"],
+  "e1e1855d69212bbc": [["used"], "%"],
+  "0f996da899b2e029": [["used"], " · ", ["cached"], "% cached"],
+  "5321f7ac67985dc9": ["Context usage and prompt cache efficiency: ", ["label"]],
+  "71b9b6b314f677c7": ["Context: ", ["used"], " / ", ["max"], " (", ["pct"], "%)"],
+  "2058212095a4c405": ["Context: ", ["used"], " tokens"],
+  "a187b69d85c1a371": [
+    "Prompt cache: ",
+    ["pct"],
+    "% cached (",
+    ["cached"],
+    " / ",
+    ["input"],
+    " input)"
+  ],
+  "68df594fd541de5d": ["Input: ", ["input"], " tokens"],
+  "85eaca4d5fc71a53": ["Output: ", ["output"], " tokens"],
+  "8c484b3b56110c8b": "Context is getting full. Run /compact or start a fresh thread to save tokens.",
   "07937f191225f79b": [
     [
       "count",
@@ -10595,6 +10623,7 @@
   "a082cfba804653ff": ["Context: ", ["used"], "% used"],
   "c881c77ced4aa81e": ["Context: ", ["usedTokens"], " tokens used"],
   "e284d76bb8a2f715": [["used"], " of ", ["max"], " tokens"],
+  "cbd8ce9933363b65": ["Input: ", ["tokens"], ", ", ["cached"], " cached (", ["pct"], "%)"],
   "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
   "faee49a94a7f52f7": ["Resets in ", ["duration"], " · ", ["time"]],
   "97e259062514b692": [["left"], "% left"],
@@ -11003,6 +11032,28 @@
   "46119b67f9a0235a": ["Resumes ", ["time"]],
   "d476966d0432c477": ["Reset ", ["time"]],
   "48ccf4190b671dc7": ["Resets ", ["time"]],
+  "dc9940440568ca3d": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% used. Click for all model limits."
+  ],
+  "8a164c288822d84a": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% left. Click for all model limits."
+  ],
+  "8fe56b4703f42cbd": "Showing used",
+  "cf02585ee8610d30": "Showing left",
+  "416d9d74ff873dd2": "Model usage limits",
+  "2543655df54b5176": "Active",
+  "f6f5ca71b256c71f": "5h session & weekly windows",
+  "92874fdfbbe5ae1a": "Full usage",
   "80dfbd830cae1af9": "Reset time unavailable; retry manually",
   "79a3055f03746fc2": "ChatGPT usage limit reached",
   "17c5901350cb0438": "You've reached your workspace's limit for using your ChatGPT plan in other apps.",
@@ -13428,7 +13479,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15109,7 +15170,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15141,10 +15209,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15835,7 +15917,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -17138,6 +17229,10 @@
   "b8769de4131b9f99": "Allow agents to use the shared browser. Projects can override it.",
   "02115dc63dd76d95": "Reset default browser access to default",
   "cc274ca68179cb42": "Agent browser access",
+  "569576c36f78a4a4": "Allow agents in this project to inspect and control desktop apps via computer_* tools. Applies when the agent session next starts.",
+  "7c7a4feb061ac89b": "Allow agents to inspect and control desktop apps via computer_* tools. Requires Accessibility and Screen Recording permissions. Projects can override it.",
+  "db1e08461795dfad": "Reset agent computer use to default",
+  "e76ec9375e6d5841": "Agent computer use",
   "3d0196e1070ccbe0": "Show the floating preview when an agent opens a browser or device unless the agent says otherwise, and when you close the right panel.",
   "764b9b9c1633148c": "Reset auto-show floating preview to default",
   "895464babf5c9670": "Auto-show floating preview",
@@ -18858,6 +18953,7 @@
   "57943d12141efe5b": "Prompt font preview",
   "854fe94fefc3a156": "Terminal font preview",
   "be28117a8a56a863": "Interface font",
+  "d68bf15124a1e4a0": "Response font",
   "75824e151ce4baeb": "Prompt font",
   "116978c1acb7c03c": "Code font",
   "4cd47a014ad813a1": "Terminal font",
@@ -20591,6 +20687,10 @@
   "59fc7da969abeb76": "Wrap long lines in code blocks, diffs, and file previews by default.",
   "2f235e2cee4e0fa0": "Reset word wrapping to default",
   "dd67785d7253cec3": "Wrap code, diffs, and file previews by default",
+  "937a11f08e29be9a": "Serif",
+  "33b961b26c87d37b": "Sans",
+  "4dfe3babd7e169bd": "Font style used for assistant replies (Claude-style editorial serif or clean sans).",
+  "0b81cc655b8dc8e4": "Reset response font to default",
   "34396a05933bcb3e": "Set the prompt, code, and terminal fonts separately instead of one monospace font.",
   "932e49c46f8e0f81": "Separate fonts",
   "cad6c828ced1ad68": "Monospace font",
@@ -20985,6 +21085,7 @@
   "d588ba32a73e7116": "latex tex katex equations formulas markdown",
   "083607c9731cf2e5": "dev nightly latest channel artwork pill label hide none",
   "d63f5cf5fed19b5b": "typography family size system sans",
+  "9849ce0bd6a1da38": "typography serif sans prose claude assistant reply",
   "12133f2f0cd67b83": "typography family size composer input",
   "f6fb2301f2796641": "typography family size monospace code blocks diffs file previews",
   "a129ff57c65b1a19": "typography family size monospace output",
@@ -21099,6 +21200,7 @@
   "d0a704131bf21945": "tools mcp server add edit remove sign in sign out oauth gateway connector token revoke",
   "152ac21fae301582": "import mcp servers claude codex grok cursor kiro antigravity config",
   "9218dce2812c9f0d": "allow disable enable open drive preview tools sessions project override",
+  "d922a9dcb60e4e7b": "allow desktop automation screen screenshot click keyboard accessibility xa11y computer",
   "81aca3de1b2118ca": "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
   "13af20be1cca2a7e": "Agents can use devices",
   "6acc981c55b72099": "allow simulator emulator ios android drive tools sessions",
@@ -23253,7 +23355,6 @@
   "00965e5fc25107db": ["Interrupt (", ["shortcut"], ")"],
   "d01cbbcbbb3545c6": "Move up",
   "020d18c320e5dd3f": "Move down",
-  "f706aecb14cff5d5": ["Input: ", ["tokens"], ", ", ["cached"], " cached"],
   "4dfea773d58f15a8": ["Input: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Output: ", ["tokens"]],
   "eaf3beb8101eccd9": "None selected",
@@ -23427,8 +23528,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
@@ -23452,11 +23568,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",

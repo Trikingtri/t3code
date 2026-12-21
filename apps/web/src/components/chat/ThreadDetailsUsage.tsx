@@ -29,7 +29,10 @@ import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  summarizeContextTokenEfficiency,
+  type ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
@@ -347,13 +350,14 @@ function UsageAccessRow({
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
 export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
-  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
-      : null;
-  const threshold = usage.autoCompactThreshold ?? null;
-  const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
+  const efficiency = summarizeContextTokenEfficiency(usage);
+  const maxTokens = efficiency?.maxTokens ?? null;
+  const used = efficiency?.usedPercent ?? null;
+  const threshold = efficiency?.autoCompactThreshold ?? null;
+  const inputTokens = efficiency?.inputTokens ?? null;
+  const cachedInputTokens = efficiency?.cachedInputTokens ?? null;
+  const cacheHitPercent = efficiency?.cacheHitPercent ?? null;
+  const outputTokens = efficiency?.outputTokens ?? null;
   const tick =
     maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
       ? (threshold / maxTokens) * 100
@@ -396,8 +400,8 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
               ) : null}
               {inputTokens !== null ? (
                 <span className="text-muted-foreground">
-                  {cachedInputTokens !== null && cachedInputTokens > 0
-                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+                  {cachedInputTokens !== null && cachedInputTokens > 0 && cacheHitPercent !== null
+                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached (${{ pct: cacheHitPercent }}%)`
                     : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
                 </span>
               ) : null}

@@ -24,6 +24,7 @@ import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "eff
 import {
   AuthSessionId,
   DeviceToolError,
+  isComputerUseError,
   managedCapabilityDenial,
   OrchestratorMcpFailure,
   PreviewAutomationError,
@@ -40,6 +41,7 @@ import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ComputerUseService from "../computerUse/ComputerUseService.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
@@ -118,6 +120,12 @@ import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
+import * as ComputerUseHandlers from "./toolkits/computerUse/handlers.ts";
+import {
+  ComputerUseSnapshotTool,
+  ComputerUseSnapshotToolkit,
+  ComputerUseStandardToolkit,
+} from "./toolkits/computerUse/tools.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   DeviceScreenshotTool,
@@ -1095,6 +1103,33 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
   );
 });
 
+const registerComputerUseSnapshot = Effect.fn("McpHttpServer.registerComputerUseSnapshot")(
+  function* () {
+    const computerUse = yield* ComputerUseService.ComputerUseService;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const built = yield* decodeAsAdvertised(ComputerUseSnapshotToolkit);
+    yield* registerImageTool(
+      ComputerUseSnapshotTool,
+      (payload) =>
+        built
+          .handle("computer_snapshot", payload)
+          .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+      (effect) =>
+        effect.pipe(
+          Effect.provideService(ComputerUseService.ComputerUseService, computerUse),
+          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+        ),
+      "snapshot",
+      (error) => {
+        if (isComputerUseError(error)) return error.message;
+        return isOrchestratorMcpFailure(error)
+          ? error.message
+          : (parameterValidationMessage(error) ?? "Computer snapshot failed.");
+      },
+    );
+  },
+);
+
 const isOrchestratorMcpFailure = Schema.is(OrchestratorMcpFailure);
 const isDeviceToolError = Schema.is(DeviceToolError);
 
@@ -1357,6 +1392,7 @@ const withToolAnalytics =
 const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set([
   "preview_snapshot",
   "device_screenshot",
+  "computer_snapshot",
   "html_preview",
 ]);
 
@@ -1708,6 +1744,21 @@ export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceScreenshotRegistration,
 );
 
+const layerComputerUseStandardToolkitRegistration = servedToolkitRegistration(
+  ComputerUseStandardToolkit,
+  ComputerUseHandlers.layerStandard,
+);
+
+const layerComputerUseSnapshotRegistration = imageToolRegistration(
+  registerComputerUseSnapshot(),
+  ComputerUseHandlers.layerSnapshot,
+);
+
+export const layerComputerUseToolkit = Layer.mergeAll(
+  layerComputerUseStandardToolkitRegistration,
+  layerComputerUseSnapshotRegistration,
+);
+
 /**
  * `McpServer` for in-process calls, which provide `McpInvocationContext`
  * around `callTool` as the auth middleware does for each /mcp request.
@@ -1754,6 +1805,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,
+  layerComputerUseToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
 );
@@ -1968,7 +2020,8 @@ const layerDeferredListing = McpServer.visibility(
       if (mode === undefined || providerSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
       }
-      return exposure.isListed(providerSessionId, target, mode);
+      const subagent = Option.getOrUndefined(scope)?.thread?.subagent === true;
+      return exposure.isListed(providerSessionId, target, mode, { subagent });
     });
   }),
   { global: true },

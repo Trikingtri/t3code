@@ -186,9 +186,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    default stacks are mirrored in `appearanceFonts.ts`. */
 @theme {
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+    "Anthropic Sans", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui,
+    sans-serif;
   --font-mono:
-    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    "Anthropic Mono", "JetBrains Mono", ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 @theme inline {
@@ -2079,6 +2081,26 @@ code {
 .composer-tiptap ul,
 .composer-tiptap ol {
   margin: 0.65rem 0;
+}
+
+.chat-markdown p,
+.chat-markdown li,
+.chat-markdown blockquote,
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3,
+.chat-markdown h4 {
+  font-family: var(--font-prose, var(--font-sans));
+}
+
+.chat-markdown :is(code, pre, kbd, samp) {
+  font-family: var(--font-mono);
+}
+
+.chat-markdown .chat-markdown-table-container table,
+.chat-markdown .chat-markdown-codeblock-header,
+.chat-markdown button {
+  font-family: var(--font-sans);
 }
 
 :is(.chat-markdown, .composer-tiptap) h1,

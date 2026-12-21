@@ -2688,6 +2688,8 @@
   "080216bcb7953282": "预览浏览器",
   "cc274ca68179cb42": "智能体浏览器访问",
   "f10b70ce3d236ea6": "允许智能体使用应用内预览浏览器。",
+  "e76ec9375e6d5841": "Agent computer use",
+  "fd7e3fc45fb24a48": "Allow agents to inspect and control desktop apps via computer_* tools.",
   "053874d81eaeaa89": "用量限制",
   "0b9bf3c26e587da8": "用量限制解除后继续",
   "537b13fd9a0e132a": "用量限制重置后自动继续会话。你可以在每个会话中取消自动继续。",

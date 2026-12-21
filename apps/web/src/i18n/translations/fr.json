@@ -8457,7 +8457,11 @@
           [
             "term",
             "select",
-            { "cr": "demande de modification", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "demande de modification",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8466,7 +8470,11 @@
           [
             "term",
             "select",
-            { "cr": "demandes de modification", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "demandes de modification",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9761,6 +9769,8 @@
   "0ed645b93e33d0b7": "Rapide",
   "12cf096dc7f93d43": "Standard",
   "1ed68d1bf9db2d7a": "Aucun niveau d’effort",
+  "4f522cc8d5b1f737": [["pct"], "% used"],
+  "5a6f5f9961f4e884": [["pct"], "% left"],
   "c4a614427d045f96": "Annuler",
   "b4707ca271ed6492": "Refuser",
   "bf587ec07350b1ba": "Toujours autoriser pour cette session",
@@ -9898,6 +9908,24 @@
     },
     " avec un prompt dans la zone de saisie pour le mettre de côté."
   ],
+  "341b13e9aebb0135": [["used"], "% · ", ["cached"], "% cached"],
+  "e1e1855d69212bbc": [["used"], "%"],
+  "0f996da899b2e029": [["used"], " · ", ["cached"], "% cached"],
+  "5321f7ac67985dc9": ["Context usage and prompt cache efficiency: ", ["label"]],
+  "71b9b6b314f677c7": ["Context: ", ["used"], " / ", ["max"], " (", ["pct"], "%)"],
+  "2058212095a4c405": ["Context: ", ["used"], " tokens"],
+  "a187b69d85c1a371": [
+    "Prompt cache: ",
+    ["pct"],
+    "% cached (",
+    ["cached"],
+    " / ",
+    ["input"],
+    " input)"
+  ],
+  "68df594fd541de5d": ["Input: ", ["input"], " tokens"],
+  "85eaca4d5fc71a53": ["Output: ", ["output"], " tokens"],
+  "8c484b3b56110c8b": "Context is getting full. Run /compact or start a fresh thread to save tokens.",
   "07937f191225f79b": [
     [
       "count",
@@ -10829,6 +10857,7 @@
   "a082cfba804653ff": ["Contexte : ", ["used"], " % utilisé"],
   "c881c77ced4aa81e": ["Contexte : ", ["usedTokens"], " tokens utilisés"],
   "e284d76bb8a2f715": [["used"], " tokens sur ", ["max"]],
+  "cbd8ce9933363b65": ["Input: ", ["tokens"], ", ", ["cached"], " cached (", ["pct"], "%)"],
   "95937b8d260b6a03": [["timeLeft"], " % de la fenêtre restant"],
   "faee49a94a7f52f7": ["Réinitialisation dans ", ["duration"], " · ", ["time"]],
   "97e259062514b692": [["left"], " % restant"],
@@ -11241,6 +11270,28 @@
   "46119b67f9a0235a": ["Reprise ", ["time"]],
   "d476966d0432c477": ["Réinitialisé ", ["time"]],
   "48ccf4190b671dc7": ["Réinitialisation ", ["time"]],
+  "dc9940440568ca3d": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% used. Click for all model limits."
+  ],
+  "8a164c288822d84a": [
+    ["provider"],
+    " · ",
+    ["window"],
+    ": ",
+    ["pct"],
+    "% left. Click for all model limits."
+  ],
+  "8fe56b4703f42cbd": "Showing used",
+  "cf02585ee8610d30": "Showing left",
+  "416d9d74ff873dd2": "Model usage limits",
+  "2543655df54b5176": "Active",
+  "f6f5ca71b256c71f": "5h session & weekly windows",
+  "92874fdfbbe5ae1a": "Full usage",
   "80dfbd830cae1af9": "Heure de réinitialisation indisponible ; réessayez manuellement",
   "79a3055f03746fc2": "Limite d’utilisation ChatGPT atteinte",
   "17c5901350cb0438": "Vous avez atteint la limite de votre espace de travail pour l’utilisation de votre forfait ChatGPT dans d’autres apps.",
@@ -13715,7 +13766,17 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " veut fusionner dans ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": [
     "Impossible de copier le lien de la ",
@@ -15375,7 +15436,14 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "associée",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -15408,10 +15476,24 @@
   "5f029a6440de2840": "Éléments associés indisponibles",
   "f4c3f09d10b451b3": "L’environnement du fil n’est pas disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " associée"], "other": [["count"], " associées"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " associée"],
+        "other": [["count"], " associées"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " ouverte"], "other": [["count"], " ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ouverte"],
+        "other": [["count"], " ouvertes"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit",
   "15a560968264b0ed": "Ouvrir",
@@ -16107,7 +16189,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -17430,6 +17521,10 @@
   "b8769de4131b9f99": "Autorise les agents à utiliser le navigateur partagé. Les projets peuvent remplacer ce paramètre.",
   "02115dc63dd76d95": "Réinitialiser l’accès par défaut au navigateur à la valeur par défaut",
   "cc274ca68179cb42": "Accès des agents au navigateur",
+  "569576c36f78a4a4": "Allow agents in this project to inspect and control desktop apps via computer_* tools. Applies when the agent session next starts.",
+  "7c7a4feb061ac89b": "Allow agents to inspect and control desktop apps via computer_* tools. Requires Accessibility and Screen Recording permissions. Projects can override it.",
+  "db1e08461795dfad": "Reset agent computer use to default",
+  "e76ec9375e6d5841": "Agent computer use",
   "3d0196e1070ccbe0": "Affiche l’aperçu flottant quand un agent ouvre un navigateur ou un appareil, sauf si l’agent indique le contraire, et quand vous fermez le panneau de droite.",
   "764b9b9c1633148c": "Réinitialiser l’affichage automatique de l’aperçu flottant à la valeur par défaut",
   "895464babf5c9670": "Afficher automatiquement l’aperçu flottant",
@@ -19182,6 +19277,7 @@
   "57943d12141efe5b": "Aperçu de la police du prompt",
   "854fe94fefc3a156": "Aperçu de la police du terminal",
   "be28117a8a56a863": "Police de l’interface",
+  "d68bf15124a1e4a0": "Response font",
   "75824e151ce4baeb": "Police du prompt",
   "116978c1acb7c03c": "Police du code",
   "4cd47a014ad813a1": "Police du terminal",
@@ -20948,6 +21044,10 @@
   "59fc7da969abeb76": "Renvoie à la ligne les lignes longues dans les blocs de code, les diffs et les aperçus de fichiers par défaut.",
   "2f235e2cee4e0fa0": "Réinitialiser le retour à la ligne à la valeur par défaut",
   "dd67785d7253cec3": "Renvoyer à la ligne le code, les diffs et les aperçus de fichiers par défaut",
+  "937a11f08e29be9a": "Serif",
+  "33b961b26c87d37b": "Sans",
+  "4dfe3babd7e169bd": "Font style used for assistant replies (Claude-style editorial serif or clean sans).",
+  "0b81cc655b8dc8e4": "Reset response font to default",
   "34396a05933bcb3e": "Définit séparément les polices du prompt, du code et du terminal au lieu d’une seule police monospace.",
   "932e49c46f8e0f81": "Polices séparées",
   "cad6c828ced1ad68": "Police monospace",
@@ -21365,6 +21465,7 @@
   "d588ba32a73e7116": "latex tex katex équations formules markdown",
   "083607c9731cf2e5": "dev nightly dernière canal illustration pastille libellé masquer aucun",
   "d63f5cf5fed19b5b": "typographie famille taille système sans",
+  "9849ce0bd6a1da38": "typography serif sans prose claude assistant reply",
   "12133f2f0cd67b83": "typographie famille taille zone de saisie saisie",
   "f6fb2301f2796641": "typographie famille taille chasse fixe blocs de code diffs aperçus de fichiers",
   "a129ff57c65b1a19": "typographie famille taille chasse fixe sortie",
@@ -21479,6 +21580,7 @@
   "d0a704131bf21945": "outils tools mcp serveur ajouter modifier retirer connexion déconnexion oauth passerelle connecteur jeton révoquer",
   "152ac21fae301582": "importer mcp serveurs claude codex grok cursor kiro antigravity configuration",
   "9218dce2812c9f0d": "autoriser désactiver activer ouvrir piloter aperçu outils sessions remplacement par projet",
+  "d922a9dcb60e4e7b": "allow desktop automation screen screenshot click keyboard accessibility xa11y computer",
   "81aca3de1b2118ca": "appareil hôtes ssh distant mac mini identité clé connexion eas expo cloud simlock pool passerelle simulateurs locaux",
   "13af20be1cca2a7e": "Les agents peuvent utiliser les appareils",
   "6acc981c55b72099": "autoriser simulateur émulateur ios android piloter outils sessions",
@@ -23665,7 +23767,6 @@
   "00965e5fc25107db": ["Interrompre (", ["shortcut"], ")"],
   "d01cbbcbbb3545c6": "Monter",
   "020d18c320e5dd3f": "Descendre",
-  "f706aecb14cff5d5": ["Entrée : ", ["tokens"], ", ", ["cached"], " en cache"],
   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
   "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]],
   "eaf3beb8101eccd9": "Aucune sélection",
@@ -23843,8 +23944,21 @@
   "a0a40e4f3b7652dd": ["Entrées du ", ["label"]],
   "6bfbb7478e35f0f6": "dictionnaire",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "c626556267b04869": "La dictée n’a pas été envoyée. Sécurisez ou retirez les clés du brouillon d’origine, puis renvoyez-le.",
@@ -23868,11 +23982,21 @@
     " dans les réglages de Gestion de versions."
   ],
   "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Par défaut (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Par défaut (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Par défaut",
   "9074ac3bf0bf490a": [
     "Cet identifiant n’est plus connecté, ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " utilise donc le compte par défaut."
   ],
   "4e1b110c75783939": "Supprimer le remplacement",

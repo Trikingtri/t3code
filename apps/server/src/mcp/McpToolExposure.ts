@@ -15,6 +15,10 @@ const DIRECT_TOOLS: ReadonlySet<string> = new Set([
 
 const PROXY_DIRECT_TOOLS: ReadonlySet<string> = new Set([...DIRECT_TOOLS, TOOL_CALL]);
 
+/** Delegated children do work themselves unless asked; avoid paying orchestration tool schemas upfront. */
+const SUBAGENT_DIRECT_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH]);
+const SUBAGENT_PROXY_DIRECT_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL]);
+
 const MAX_RESULTS = 10;
 // Antigravity caps inline MCP tool results around 10 KB; stay comfortably under it so JSON schemas never truncate.
 const MAX_PROXY_SCHEMA_BYTES = 8_000;
@@ -47,6 +51,7 @@ export class McpToolExposure extends Context.Service<
       providerSessionId: string,
       tool: string,
       mode?: McpToolExposureMode,
+      options?: { readonly subagent?: boolean },
     ) => boolean;
   }
 >()("t3/mcp/McpToolExposure") {}
@@ -149,9 +154,15 @@ export const make = (
       }
       return found.map(({ name, description }) => ({ name, description }));
     }),
-    isListed: (providerSessionId, tool, mode = "deferred") =>
-      mode === "deferred-proxy"
+    isListed: (providerSessionId, tool, mode = "deferred", options) => {
+      if (options?.subagent === true) {
+        return mode === "deferred-proxy"
+          ? SUBAGENT_PROXY_DIRECT_TOOLS.has(tool)
+          : SUBAGENT_DIRECT_TOOLS.has(tool) || loaded.get(providerSessionId)?.has(tool) === true;
+      }
+      return mode === "deferred-proxy"
         ? PROXY_DIRECT_TOOLS.has(tool)
-        : DIRECT_TOOLS.has(tool) || loaded.get(providerSessionId)?.has(tool) === true,
+        : DIRECT_TOOLS.has(tool) || loaded.get(providerSessionId)?.has(tool) === true;
+    },
   });
 };

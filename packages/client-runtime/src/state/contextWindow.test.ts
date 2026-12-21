@@ -14,7 +14,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens } from "./contextWindow.ts";
+import { compactBeforeSendTokens, summarizeContextTokenEfficiency } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -202,5 +202,41 @@ describe("compactBeforeSendTokens", () => {
     expect(compactBeforeSendTokens(sendInput(overrides as Parameters<typeof sendInput>[0]))).toBe(
       expected ? 293_611 : null,
     );
+  });
+});
+
+describe("summarizeContextTokenEfficiency", () => {
+  it("computes cache hit rate and compaction recommendation cleanly", () => {
+    const summary = summarizeContextTokenEfficiency({
+      usedTokens: 160_000,
+      totalProcessedTokens: null,
+      maxTokens: 200_000,
+      remainingTokens: 40_000,
+      usedPercentage: 80,
+      remainingPercentage: 20,
+      inputTokens: 100_000,
+      cachedInputTokens: 92_000,
+      outputTokens: 3_500,
+      reasoningOutputTokens: null,
+      lastUsedTokens: null,
+      lastInputTokens: null,
+      lastCachedInputTokens: null,
+      lastOutputTokens: null,
+      lastReasoningOutputTokens: null,
+      toolUses: null,
+      durationMs: null,
+      compactsAutomatically: true,
+      autoCompactThreshold: 170_000,
+      cost: null,
+      updatedAt: "2026-12-21T00:00:00.000Z",
+    });
+
+    expect(summary).toMatchObject({
+      usedPercent: 80,
+      cacheHitPercent: 92,
+      uncachedInputTokens: 8_000,
+      tone: "warning",
+      compactionRecommended: true,
+    });
   });
 });

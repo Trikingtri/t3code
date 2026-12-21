@@ -52,6 +52,20 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
+          claude: {
+            light: {
+              background: "#faf9f5",
+              foreground: "#3d3929",
+              accent: "#c96442",
+              chrome: "#faf9f5",
+            },
+            dark: {
+              background: "#262624",
+              foreground: "#c3c0b6",
+              accent: "#d97757",
+              chrome: "#262624",
+            },
+          },
           "t3-chat": {
             light: {
               background: "oklch(0.982446 0.010114 325.653)",
@@ -133,11 +147,13 @@
           "system",
           "light",
           "dark",
+          "claude",
           "t3-chat",
           "grove",
           "ocean",
           "ember",
           "iris",
+          "t3-claude",
           "t3-chat-dark",
           "t3-grove",
           "t3-ocean",
@@ -222,6 +238,7 @@
           const storedTheme = window.localStorage.getItem("t3code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
+            "t3-claude": "claude",
             "t3-chat-dark": "t3-chat",
             "t3-grove": "grove",
             "t3-ocean": "ocean",

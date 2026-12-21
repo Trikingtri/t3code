@@ -602,6 +602,7 @@ export const layerWithOptions = (
             return {
               mcpProject: undefined,
               browser: true,
+              computerUse: false,
               device: false,
               tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS,
             };
@@ -610,6 +611,7 @@ export const layerWithOptions = (
             const settings = yield* serverSettings.value.getSettings;
             settingsRead = settings;
             const thread = yield* projectionStore.getThread(threadId);
+            const computerUseBlockedByLink = thread.linkOrigin !== undefined;
             const mcpProject = {
               id: thread.projectId,
               servers: new Set(
@@ -622,10 +624,13 @@ export const layerWithOptions = (
             const browserOverridden = entries.some(
               (entry) => entry.enableAgentBrowserAccess !== undefined,
             );
+            const computerUseOverridden = entries.some(
+              (entry) => entry.enableAgentComputerUse !== undefined,
+            );
             const deviceOverridden = entries.some(
               (entry) => entry.enableAgentDeviceAccess !== undefined,
             );
-            if (browserOverridden || deviceOverridden) {
+            if (browserOverridden || computerUseOverridden || deviceOverridden) {
               const project = Option.isSome(projectService)
                 ? yield* projectService.value.getById(thread.projectId)
                 : Option.none();
@@ -633,6 +638,9 @@ export const layerWithOptions = (
                 return {
                   mcpProject,
                   browser: browserOverridden ? false : settings.enableAgentBrowserAccess,
+                  computerUse:
+                    !computerUseBlockedByLink &&
+                    (computerUseOverridden ? false : settings.enableAgentComputerUse),
                   device:
                     settings.enableDeviceSupport &&
                     !deviceOverridden &&
@@ -648,6 +656,7 @@ export const layerWithOptions = (
             return {
               mcpProject,
               browser: effective.enableAgentBrowserAccess,
+              computerUse: !computerUseBlockedByLink && effective.enableAgentComputerUse,
               device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
               tools: yield* withEnvironmentReferences(
                 threadId,
@@ -680,6 +689,7 @@ export const layerWithOptions = (
                 );
                 return {
                   browser: false,
+                  computerUse: false,
                   device: false,
                   mcpProject: undefined,
                   tools: agentTools([], [...lastKnown, ...threadOff], serversOff),
@@ -853,6 +863,7 @@ export const layerWithOptions = (
             const {
               mcpProject,
               browser: browserToolsAvailable,
+              computerUse: computerUseToolsAvailable,
               device: deviceToolsAvailable,
               tools,
             } = yield* agentAccessSettings(threadId);
@@ -863,6 +874,7 @@ export const layerWithOptions = (
               "issues",
             ]);
             if (browserToolsAvailable) capabilities.add("preview");
+            if (computerUseToolsAvailable) capabilities.add("computer-use");
             if (deviceToolsAvailable) capabilities.add("device");
             const backgroundWait = yield* registry.get(providerInstanceId).pipe(
               Effect.flatMap((adapter) => adapter.getCapabilities()),
@@ -896,6 +908,7 @@ export const layerWithOptions = (
                 resolved.thread.threadId === threadId &&
                 resolved.thread.providerInstanceId === providerInstanceId &&
                 resolved.capabilities.has("preview") === browserToolsAvailable &&
+                resolved.capabilities.has("computer-use") === computerUseToolsAvailable &&
                 resolved.capabilities.has("device") === deviceToolsAvailable &&
                 // A failed capability read cannot tell that the live credential is wrong.
                 (Option.isNone(backgroundWait) ||

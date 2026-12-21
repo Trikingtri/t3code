@@ -375,6 +375,18 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "device",
   ),
   device_close: tool(["Close", "Closing", "Closed", "a device"], "device", "device"),
+  computer_status: tool(["Inspect", "Inspecting", "Inspected", "desktop apps"], "device", "device"),
+  computer_snapshot: tool(
+    ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "the desktop"],
+    "device",
+    "device",
+  ),
+  computer_act: tool(["Act on", "Acting on", "Acted on", "a desktop app"], "device", "device"),
+  computer_input: tool(
+    ["Send input to", "Sending input to", "Sent input to", "the desktop"],
+    "device",
+    "device",
+  ),
   run_scheduled_task_now: tool(
     ["Run", "Running", "Requested a run of", "a scheduled task"],
     "schedule-run",

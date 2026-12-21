@@ -141,6 +141,8 @@ export function handoffBudget(input: {
 }
 
 export const HANDOFF_COMMAND_OUTPUT_CHARS = 2_000;
+export const HANDOFF_MASKED_COMMAND_OUTPUT_THRESHOLD = 240;
+export const HANDOFF_MASKED_PLAN_THRESHOLD = 400;
 
 // Keep handed-off command evidence small so it cannot crowd out conversation; verdicts are at the tail.
 export function limitCommandOutput(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
@@ -148,6 +150,97 @@ export function limitCommandOutput(item: OrchestrationV2TurnItem): Orchestration
   if (item.output.length <= HANDOFF_COMMAND_OUTPUT_CHARS) return item;
   const tail = item.output.slice(-HANDOFF_COMMAND_OUTPUT_CHARS).replace(/^[\uDC00-\uDFFF]/u, "");
   return { ...item, output: `[truncated]\n${tail}` };
+}
+
+function fileChangePathSignature(
+  item: Extract<OrchestrationV2TurnItem, { readonly type: "file_change" }>,
+): string {
+  return item.changes?.length
+    ? item.changes.map((change) => change.path).join("\0")
+    : item.fileName;
+}
+
+function firstMeaningfulLine(text: string, maxLength = 160): string {
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (line.length === 0) continue;
+    if (line.length <= maxLength) return line;
+    const end = maxLength - 3;
+    const last = line.charCodeAt(end - 1);
+    return `${line.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)}...`;
+  }
+  return "Plan";
+}
+
+/**
+ * Applies research-backed observation masking before cross-model handoff serialization:
+ * - Older passing command outputs are masked to a 1-line recoverable receipt (newest & failing stay intact).
+ * - Superseded plans prior to the newest plan are masked to their title + itemId pointer.
+ * - Consecutive duplicate file_change rows for identical paths in the same run collapse to the newest one.
+ */
+export function optimizeHandoffItems<T extends OrchestrationV2TurnItem>(
+  items: ReadonlyArray<T>,
+): Array<T> {
+  let lastCommandIndex = -1;
+  let lastPlanIndex = -1;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]!;
+    if (item.type === "command_execution") lastCommandIndex = index;
+    else if (item.type === "proposed_plan") lastPlanIndex = index;
+  }
+
+  const result: Array<T> = [];
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]!;
+    if (item.type === "file_change") {
+      const previous = result.at(-1);
+      if (
+        previous !== undefined &&
+        previous.type === "file_change" &&
+        previous.runId === item.runId &&
+        fileChangePathSignature(previous) === fileChangePathSignature(item)
+      ) {
+        result[result.length - 1] = item;
+        continue;
+      }
+      result.push(item);
+      continue;
+    }
+
+    if (item.type === "command_execution") {
+      const isOlderPassingCommand =
+        index < lastCommandIndex &&
+        item.status === "completed" &&
+        item.exitCode === 0 &&
+        item.output !== undefined &&
+        item.output.length > HANDOFF_MASKED_COMMAND_OUTPUT_THRESHOLD;
+      if (isOlderPassingCommand) {
+        result.push({
+          ...item,
+          output: `[output masked: ${item.output.length} chars omitted; recover via t3_thread_read itemId=${item.id}]`,
+        });
+        continue;
+      }
+      result.push(limitCommandOutput(item) as T);
+      continue;
+    }
+
+    if (
+      item.type === "proposed_plan" &&
+      index < lastPlanIndex &&
+      item.markdown.length > HANDOFF_MASKED_PLAN_THRESHOLD
+    ) {
+      const heading = firstMeaningfulLine(item.markdown);
+      result.push({
+        ...item,
+        markdown: `${heading}\n[superseded plan masked: ${item.markdown.length} chars omitted; recover via t3_thread_read itemId=${item.id}]`,
+      });
+      continue;
+    }
+
+    result.push(item);
+  }
+  return result;
 }
 
 /** A bare /compact only asks the old provider to compact; it carries no user instruction. */

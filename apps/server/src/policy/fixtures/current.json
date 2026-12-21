@@ -44,6 +44,7 @@
     "dismissedMcpSignIns": { "value": [], "locked": true },
     "easDeviceHosts": { "value": [], "locked": true },
     "enableAgentBrowserAccess": { "value": false, "locked": true },
+    "enableAgentComputerUse": { "value": false, "locked": true },
     "enableAgentDeviceAccess": { "value": false, "locked": true },
     "enableDeviceSupport": { "value": false, "locked": true },
     "enablePreviewTunnel": { "value": false, "locked": true },

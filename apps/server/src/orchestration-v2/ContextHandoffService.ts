@@ -23,7 +23,7 @@ import {
   handoffByteCap,
   handoffCoverage,
   historicalMessage,
-  limitCommandOutput,
+  optimizeHandoffItems,
   renderHistory,
   selectHistory,
 } from "@t3tools/provider-core/server/handoffBudget";
@@ -501,8 +501,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           );
         const coverage = handoffCoverage({ ...input, coveredRunOrdinals: { from: 1, to: 1 } });
         const selected = selectHistory({
-          messages: input.items.flatMap((item) => {
-            const message = historicalMessage(limitCommandOutput(item));
+          messages: optimizeHandoffItems(input.items).flatMap((item) => {
+            const message = historicalMessage(item);
             return message === null ? [] : [message];
           }),
           coverage,
@@ -572,10 +572,12 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           items: input.deltaItems,
         });
         const selected = selectHistory({
-          messages: input.deltaItems.flatMap((item) => {
-            const message = historicalMessage(limitCommandOutput(withContextSources(item)));
-            return message === null ? [] : [message];
-          }),
+          messages: optimizeHandoffItems(input.deltaItems.map(withContextSources)).flatMap(
+            (item) => {
+              const message = historicalMessage(item);
+              return message === null ? [] : [message];
+            },
+          ),
           coverage,
           budget: historyBudget,
         });
@@ -648,10 +650,12 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         ...input,
         threadId: input.sourceThreadId ?? input.threadId,
       });
+      const concreteItems = input.items.filter(
+        (item): item is OrchestrationV2TurnItem => !("skipped" in item),
+      );
       const selected = selectHistory({
-        messages: input.items.flatMap((item) => {
-          if ("skipped" in item) return [];
-          const message = historicalMessage(limitCommandOutput(withContextSources(item)));
+        messages: optimizeHandoffItems(concreteItems.map(withContextSources)).flatMap((item) => {
+          const message = historicalMessage(item);
           if (message === null) return [];
           const run = item.runId === null ? undefined : runsById.get(item.runId);
           if (!run) return [message];

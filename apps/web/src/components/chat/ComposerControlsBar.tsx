@@ -5,6 +5,7 @@ import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerModelLimitsCircle } from "./ComposerModelLimitsCircle";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -269,6 +270,10 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      <ComposerModelLimitsCircle
+        selectedProvider={selectedProvider}
+        compact={composerControlsCollapsed}
+      />
 
       <>
         {restingBlockDefs.map((def, index) => {

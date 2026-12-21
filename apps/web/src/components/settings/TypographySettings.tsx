@@ -10,6 +10,7 @@ import {
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
   MIN_TERMINAL_FONT_SIZE,
+  ResponseFontStyle,
 } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -285,10 +286,53 @@ function WordWrapRow() {
   );
 }
 
+const isResponseFontStyle = Schema.is(ResponseFontStyle);
+
+function ResponseFontRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const label = settings.responseFontStyle === "serif" ? gt`Serif` : gt`Sans`;
+  return (
+    <SettingsRow
+      {...searchableSetting("response-font")}
+      description={gt`Font style used for assistant replies (Claude-style editorial serif or clean sans).`}
+      resetAction={
+        settings.responseFontStyle !== DEFAULT_UNIFIED_SETTINGS.responseFontStyle ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset response font to default`}
+            onClick={() =>
+              updateSettings({ responseFontStyle: DEFAULT_UNIFIED_SETTINGS.responseFontStyle })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Select
+          value={settings.responseFontStyle}
+          onValueChange={(next) => {
+            if (isResponseFontStyle(next)) updateSettings({ responseFontStyle: next });
+          }}
+        >
+          <SelectTrigger size="sm" className="w-28" aria-label={gt`Response font`}>
+            <SelectValue>{label}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            <SelectItem value="serif">{gt`Serif`}</SelectItem>
+            <SelectItem value="sans">{gt`Sans`}</SelectItem>
+          </SelectPopup>
+        </Select>
+      }
+    />
+  );
+}
+
 function FontSettingsGroup() {
   return (
     <>
       <InterfaceFontRow />
+      <ResponseFontRow />
       <PromptFontRow />
       <CodeFontRow />
       <TerminalFontRow />
@@ -326,6 +370,7 @@ function SimpleFontRows() {
   return (
     <>
       <InterfaceFontRow preview={<PromptFontPreview />} />
+      <ResponseFontRow />
       <CodeFontRow
         title={gt`Monospace font`}
         resetLabel={gt`Reset monospace font to default`}

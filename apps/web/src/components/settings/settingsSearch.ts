@@ -469,6 +469,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("typography family size system sans")],
   },
   {
+    id: "response-font",
+    title: msg("Response font"),
+    to: "/settings/appearance",
+    searchTerms: [msg("typography serif sans prose claude assistant reply")],
+  },
+  {
     id: "prompt-font",
     title: msg("Prompt font"),
     to: "/settings/appearance",
@@ -1338,6 +1344,15 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/browser",
     scope: "project-defaults",
     searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
+  },
+  {
+    id: "agent-computer-use",
+    title: msg("Agent computer use"),
+    to: "/settings/browser",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("allow desktop automation screen screenshot click keyboard accessibility xa11y computer"),
+    ],
   },
   {
     id: "device-sources",
