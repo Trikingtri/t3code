@@ -17,8 +17,12 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { captureMacScreen } from "./macScreenCapture.ts";
 
 type Xa11yModule = typeof import("@crowecawcaw/xa11y");
 type Xa11yApp = import("@crowecawcaw/xa11y").App;
@@ -30,6 +34,17 @@ const MAX_TREE_CHARS = 16_000;
 const DEFAULT_ACT_TIMEOUT_MS = 3_000;
 const GUARD_TIMEOUT_MS = 500;
 const CAPTURE_TIMEOUT_MS = 15_000;
+const MAX_ANNOTATIONS = 100;
+/** The Okabe-Ito colours xa11y draws with, one per selector. */
+const ANNOTATION_COLORS = [
+  "#e69f00",
+  "#56b4e9",
+  "#009e73",
+  "#f0e442",
+  "#0072b2",
+  "#d55e00",
+  "#cc79a7",
+] as const;
 
 interface ProtectedAppRule {
   readonly pattern: RegExp;
@@ -146,6 +161,17 @@ interface ScreenRect {
 
 function rectsOverlap(a: ScreenRect, b: ScreenRect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function roundOut(rect: ScreenRect): ScreenRect {
+  const x = Math.floor(rect.x);
+  const y = Math.floor(rect.y);
+  return {
+    x,
+    y,
+    width: Math.ceil(rect.x + rect.width) - x,
+    height: Math.ceil(rect.y + rect.height) - y,
+  };
 }
 
 function pointInBounds(x: number, y: number, bounds: ScreenRect): boolean {
@@ -292,8 +318,42 @@ function requirePoint(
   return Effect.succeed([x, y] as const);
 }
 
+/** Tags and selectors match xa11y's own legend: `A1`, `A2` for the first selector, then `B1`. */
+async function resolveAnnotations(app: Xa11yApp, selectors: ReadonlyArray<string>) {
+  const annotations: Array<ComputerUseLegendEntry & { readonly color: string }> = [];
+  for (const [group, selector] of selectors.entries()) {
+    if (selector.replace(/"[^"]*"|'[^']*'/g, "").includes(",")) {
+      throw new ComputerUseError({
+        reason: "invalid_input",
+        operation: "snapshot.annotate",
+        detail: `Pass each annotate selector as its own list entry instead of "${selector}".`,
+      });
+    }
+    const isSingle = /:nth\(\s*(\d+)\s*\)$/.exec(selector);
+    const letter = String.fromCharCode(65 + (group % 26)).repeat(Math.floor(group / 26) + 1);
+    const elements = await app.locator(selector).elements();
+    for (const [index, element] of elements.entries()) {
+      if (annotations.length >= MAX_ANNOTATIONS) return annotations;
+      const { bounds, name, role } = element;
+      if (!bounds || bounds.width <= 0 || bounds.height <= 0) continue;
+      annotations.push({
+        tag: `${letter}${isSingle?.[1] ?? index + 1}`,
+        selector: isSingle ? selector : `${selector}:nth(${index + 1})`,
+        role,
+        ...(name ? { name } : {}),
+        bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+        color: ANNOTATION_COLORS[group % ANNOTATION_COLORS.length]!,
+      });
+    }
+  }
+  return annotations;
+}
+
 const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
+  const captureContext = yield* Effect.context<
+    ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  >();
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const launchApp = Effect.fn("ComputerUseService.launchApp")(function* (
@@ -433,6 +493,146 @@ const make = Effect.gen(function* () {
     }
   });
 
+  interface CaptureInput {
+    readonly xa11y: Xa11yModule;
+    readonly input: ComputerUseSnapshotInput;
+    readonly targetApp: Xa11yApp | undefined;
+    readonly captureElement: Xa11yElement | undefined;
+    /** Null is the whole desktop. */
+    readonly capture: ScreenRect | null;
+  }
+
+  // A capture can hang without an error, which would leave the agent waiting forever.
+  const failSlowCapture = Effect.timeoutOrElse({
+    duration: CAPTURE_TIMEOUT_MS,
+    orElse: () =>
+      Effect.fail(
+        new ComputerUseError({
+          reason: "operation_failed",
+          operation: "snapshot.capture",
+          detail:
+            "The screen capture did not finish. Try once more, then ask the user to check that T3 Code has Screen Recording permission or to restart the computer.",
+        }),
+      ),
+  });
+
+  const captureMac = Effect.fn("ComputerUseService.captureMac")(function* ({
+    xa11y,
+    input,
+    targetApp,
+    captureElement,
+    capture: requested,
+  }: CaptureInput) {
+    const capture = requested && roundOut(requested);
+    if (captureElement && !capture) {
+      return yield* new ComputerUseError({
+        reason: "not_found",
+        operation: "snapshot.capture",
+        detail: "The app's window does not report where it is on screen.",
+      });
+    }
+    const annotations =
+      targetApp && input.annotate
+        ? yield* Effect.tryPromise({
+            try: () => resolveAnnotations(targetApp, input.annotate ?? []),
+            catch: (cause) => mapXa11yError("snapshot.annotate", cause),
+          })
+        : [];
+    yield* assertNoSecretWindowInCapture(xa11y, capture);
+    const shot = yield* captureMacScreen({
+      capture,
+      boxes: annotations.map(({ tag, bounds, color }) => ({ tag, bounds, color })),
+      maxWidth: input.maxWidth ?? DEFAULT_SNAPSHOT_MAX_WIDTH,
+    }).pipe(
+      Effect.provideContext(captureContext),
+      Effect.mapError((cause) =>
+        isComputerUseError(cause)
+          ? cause
+          : new ComputerUseError({
+              reason: "operation_failed",
+              operation: "snapshot.capture",
+              cause,
+            }),
+      ),
+      failSlowCapture,
+    );
+    return {
+      ...shot,
+      legend: annotations
+        .filter(({ tag }) => shot.drawnTags.includes(tag))
+        .map(({ color: _, ...entry }): ComputerUseLegendEntry => entry),
+    };
+  });
+
+  const captureXa11y = Effect.fn("ComputerUseService.captureXa11y")(function* ({
+    xa11y,
+    input,
+    targetApp,
+    captureElement,
+    capture,
+  }: CaptureInput) {
+    yield* assertNoSecretWindowInCapture(xa11y, capture);
+
+    const annotateLocators =
+      targetApp && input.annotate && input.annotate.length > 0
+        ? input.annotate.map((selector) => targetApp.locator(selector))
+        : undefined;
+
+    const rawShot = yield* Effect.tryPromise({
+      try: () =>
+        xa11y.screenshot({
+          ...(input.region
+            ? { region: input.region }
+            : captureElement
+              ? { element: captureElement }
+              : {}),
+          ...(annotateLocators ? { annotate: annotateLocators } : {}),
+        }),
+      catch: (cause) => mapXa11yError("snapshot.capture", cause),
+    }).pipe(failSlowCapture);
+
+    const maxWidth = input.maxWidth ?? DEFAULT_SNAPSHOT_MAX_WIDTH;
+    const scale = rawShot.scale > 0 ? rawShot.scale : 1;
+    const finalShot =
+      rawShot.width > maxWidth
+        ? rawShot.resize(
+            maxWidth,
+            Math.max(1, Math.round((rawShot.height * maxWidth) / rawShot.width)),
+          )
+        : rawShot;
+
+    const png = yield* Effect.try({
+      try: () => finalShot.toPng(),
+      catch: (cause) => mapXa11yError("snapshot.encode", cause),
+    });
+
+    return {
+      png,
+      width: finalShot.width,
+      height: finalShot.height,
+      scale,
+      originX: capture?.x ?? 0,
+      originY: capture?.y ?? 0,
+      logicalWidth: capture?.width ?? Math.round(rawShot.width / scale),
+      logicalHeight: capture?.height ?? Math.round(rawShot.height / scale),
+      legend: rawShot.legend.map(
+        ({
+          tag,
+          selector,
+          role,
+          name,
+          bounds: { x, y, width, height },
+        }): ComputerUseLegendEntry => ({
+          tag,
+          selector,
+          role,
+          ...(name !== undefined ? { name } : {}),
+          bounds: { x, y, width, height },
+        }),
+      ),
+    };
+  });
+
   const snapshot = Effect.fn("ComputerUseService.snapshot")(function* (
     input: ComputerUseSnapshotInput = {},
   ): Effect.fn.Return<ComputerUseSnapshotResult, ComputerUseError> {
@@ -486,76 +686,11 @@ const make = Effect.gen(function* () {
       }
     }
 
-    yield* assertNoSecretWindowInCapture(xa11y, input.region ?? captureElement?.bounds ?? null);
-
-    const annotateLocators =
-      targetApp && input.annotate && input.annotate.length > 0
-        ? input.annotate.map((selector) => targetApp.locator(selector))
-        : undefined;
-
-    const rawShot = yield* Effect.tryPromise({
-      try: () =>
-        xa11y.screenshot({
-          ...(input.region
-            ? { region: input.region }
-            : captureElement
-              ? { element: captureElement }
-              : {}),
-          ...(annotateLocators ? { annotate: annotateLocators } : {}),
-        }),
-      catch: (cause) => mapXa11yError("snapshot.capture", cause),
-    }).pipe(
-      // The native capture can hang without an error, which would leave the agent waiting forever.
-      Effect.timeoutOrElse({
-        duration: CAPTURE_TIMEOUT_MS,
-        orElse: () =>
-          Effect.fail(
-            new ComputerUseError({
-              reason: "operation_failed",
-              operation: "snapshot.capture",
-              detail:
-                "The screen capture did not finish. Ask the user to check that T3 Code has Screen Recording permission.",
-            }),
-          ),
-      }),
-    );
-
-    const maxWidth = input.maxWidth ?? DEFAULT_SNAPSHOT_MAX_WIDTH;
-    const scale = rawShot.scale > 0 ? rawShot.scale : 1;
-    const bounds = captureElement?.bounds ?? input.region;
-    const originX = bounds ? bounds.x : 0;
-    const originY = bounds ? bounds.y : 0;
-    const logicalWidth = bounds ? bounds.width : Math.round(rawShot.width / scale);
-    const logicalHeight = bounds ? bounds.height : Math.round(rawShot.height / scale);
-
-    const finalShot =
-      rawShot.width > maxWidth
-        ? rawShot.resize(
-            maxWidth,
-            Math.max(1, Math.round((rawShot.height * maxWidth) / rawShot.width)),
-          )
-        : rawShot;
-
-    const png = yield* Effect.try({
-      try: () => finalShot.toPng(),
-      catch: (cause) => mapXa11yError("snapshot.encode", cause),
-    });
-
-    const legend: ReadonlyArray<ComputerUseLegendEntry> | undefined =
-      rawShot.legend.length > 0
-        ? rawShot.legend.map((entry) => ({
-            tag: entry.tag,
-            selector: entry.selector,
-            role: entry.role,
-            ...(entry.name !== undefined ? { name: entry.name } : {}),
-            bounds: {
-              x: entry.bounds.x,
-              y: entry.bounds.y,
-              width: entry.bounds.width,
-              height: entry.bounds.height,
-            },
-          }))
-        : undefined;
+    const capture = input.region ?? captureElement?.bounds ?? null;
+    const captureInput = { xa11y, input, targetApp, captureElement, capture };
+    const shot = yield* platform === "darwin"
+      ? captureMac(captureInput)
+      : captureXa11y(captureInput);
 
     let tree: string | undefined;
     let treeTruncated: boolean | undefined;
@@ -571,18 +706,18 @@ const make = Effect.gen(function* () {
 
     return {
       screenshot: {
-        data: png.toString("base64"),
+        data: shot.png.toString("base64"),
         mimeType: "image/png",
-        width: finalShot.width,
-        height: finalShot.height,
+        width: shot.width,
+        height: shot.height,
       },
-      scale,
-      originX,
-      originY,
-      logicalWidth,
-      logicalHeight,
+      scale: shot.scale,
+      originX: shot.originX,
+      originY: shot.originY,
+      logicalWidth: shot.logicalWidth,
+      logicalHeight: shot.logicalHeight,
       ...(targetApp ? { appName: targetApp.name, pid: targetApp.pid } : {}),
-      ...(legend ? { legend } : {}),
+      ...(shot.legend.length > 0 ? { legend: shot.legend } : {}),
       ...(tree !== undefined ? { tree, treeTruncated } : {}),
     };
   });
