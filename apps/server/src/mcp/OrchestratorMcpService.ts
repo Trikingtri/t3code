@@ -90,6 +90,7 @@ import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
+import { resolveHelperRouting } from "@t3tools/shared/helperRouting";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -3248,6 +3249,16 @@ const make = Effect.gen(function* () {
       const searchTerms = foldSearchText(input.search ?? "")
         .split(/\s+/)
         .filter(Boolean);
+      const helpers = resolveHelperRouting({
+        order: settings.helperProviderOrder,
+        providers: providers.filter(
+          (provider) =>
+            enabledForCaller(provider) &&
+            providerConstraints(provider, orchestrationCapableInstanceIds.has(provider.instanceId))
+              .length === 0,
+        ),
+        now: yield* Clock.currentTimeMillis,
+      });
       return {
         parentThreadId: parent?.thread.id ?? null,
         inheritedProviderInstanceId: inherited?.instanceId ?? null,
@@ -3262,6 +3273,7 @@ const make = Effect.gen(function* () {
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
+        ...(helpers === undefined ? {} : { helpers }),
         providers: providers.map((provider) => {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
           const constraints = providerConstraints(

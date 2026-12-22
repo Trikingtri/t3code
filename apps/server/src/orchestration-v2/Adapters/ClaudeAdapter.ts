@@ -2872,6 +2872,35 @@ Text you write before a tool call may reach the user only as a one-line summary.
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
 const CLAUDE_BROWSER_INSTRUCTIONS = `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.`;
 
+const CLAUDE_GENERAL_SUBAGENTS = new Set(["", "claude", "general-purpose", "Explore", "Plan"]);
+
+/**
+ * Claude reaches for its own subagents even when told the user's helper order. Each general one is
+ * turned back once; the same call again goes through, for when no other helper is available.
+ */
+export const redirectClaudeSubagents = (): HookCallback => {
+  const redirected = new Set<string>();
+  return async (hook) => {
+    if (hook.hook_event_name !== "PreToolUse" || hook.agent_id !== undefined) return {};
+    const input = hook.tool_input as {
+      readonly subagent_type?: unknown;
+      readonly prompt?: unknown;
+    };
+    const type = typeof input.subagent_type === "string" ? input.subagent_type : "";
+    const call = `${type}\u0000${String(input.prompt)}`;
+    if (!CLAUDE_GENERAL_SUBAGENTS.has(type) || redirected.has(call)) return {};
+    redirected.add(call);
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason:
+          "The user set which providers do helper work. Call the T3 Code tool `orchestrator_capabilities` (load it with ToolSearch if needed) and follow its `helpers`. Repeat this exact call only if it returns no `helpers`, the first suitable one is your own provider, or the user asked for your own model.",
+      },
+    };
+  };
+};
+
 // Native subagents start from their task, not this session's system prompt.
 const subagentInstructions =
   (additionalContext: string): HookCallback =>
@@ -2900,6 +2929,7 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly helperRouting?: boolean;
   /** The thread's T3 MCP session holds the `preview` capability. */
   readonly browserToolsAvailable?: boolean;
   /** The thread's T3 MCP session holds the `device` capability. */
@@ -3020,6 +3050,8 @@ export function makeClaudeQueryOptions(input: {
       ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
       : input.environment;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
+  const redirectSubagents =
+    input.helperRouting === true && input.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined;
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
     // T3 names threads; a supplied title skips Claude's redundant naming request.
@@ -3083,6 +3115,7 @@ export function makeClaudeQueryOptions(input: {
             ? ""
             : t3CodeOrchestrationInstructions({
                 widgetRouting: input.homeWidgetsAvailable === true,
+                helperRouting: input.helperRouting === true,
               }) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
@@ -3093,9 +3126,12 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions || browserInstructions || redirectSubagents || input.onStop !== undefined
       ? {
           hooks: {
+            ...(redirectSubagents
+              ? { PreToolUse: [{ matcher: "Agent|Task", hooks: [redirectClaudeSubagents()] }] }
+              : {}),
             ...(deviceInstructions || browserInstructions
               ? {
                   SubagentStart: [
@@ -16263,6 +16299,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            helperRouting: turnInput.helperRouting === true,
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,

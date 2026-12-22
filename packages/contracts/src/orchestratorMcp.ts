@@ -934,6 +934,21 @@ export const OrchestratorMcpEnvironmentLinksResult = Schema.Struct({
 export type OrchestratorMcpEnvironmentLinksResult =
   typeof OrchestratorMcpEnvironmentLinksResult.Type;
 
+/** The user's order for handing work to other providers, without those close to a usage limit. */
+export const OrchestratorMcpHelperRouting = Schema.Struct({
+  order: Schema.Array(
+    Schema.Struct({
+      providerInstanceId: ProviderInstanceId,
+      /** Left on its least used model. Omitted when the plan reports no limits. */
+      remainingPercent: Schema.optional(Schema.Number),
+      avoidModels: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+  nearLimit: Schema.optional(Schema.Array(ProviderInstanceId)),
+  instructions: Schema.String,
+});
+export type OrchestratorMcpHelperRouting = typeof OrchestratorMcpHelperRouting.Type;
+
 export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
   inheritedProviderInstanceId: Schema.NullOr(ProviderInstanceId),
@@ -941,6 +956,7 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
   inheritedOptions: Schema.optional(Schema.Array(ProviderOptionSelection)),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  helpers: Schema.optional(OrchestratorMcpHelperRouting),
   providers: Schema.Array(OrchestratorMcpProviderCapability),
   features: Schema.Struct({
     appOwnedSubagents: Schema.Boolean,

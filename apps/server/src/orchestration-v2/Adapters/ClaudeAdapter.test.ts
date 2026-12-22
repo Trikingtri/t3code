@@ -1,3 +1,30 @@
+it("turns a general subagent back once and lets the same call or a named agent through", async () => {
+  const hook = ClaudeAdapter.redirectClaudeSubagents();
+  const decide = async (tool_input: object, agent_id?: string) => {
+    const output = await hook(
+      {
+        hook_event_name: "PreToolUse",
+        tool_name: "Agent",
+        tool_input,
+        tool_use_id: "tool",
+        session_id: "session",
+        transcript_path: "",
+        cwd: "/repo",
+        ...(agent_id === undefined ? {} : { agent_id }),
+      },
+      "tool",
+      { signal: new AbortController().signal },
+    );
+    return "hookSpecificOutput" in output ? "redirected" : "allowed";
+  };
+  const count = { subagent_type: "Explore", prompt: "Count files" };
+  assert.equal(await decide(count, "child"), "allowed");
+  assert.equal(await decide(count), "redirected");
+  assert.equal(await decide(count), "allowed");
+  assert.equal(await decide({ prompt: "Count files" }), "redirected");
+  assert.equal(await decide({ subagent_type: "rice-scout", prompt: "Count files" }), "allowed");
+});
+
 // oxlint-disable effecttsgo/node-builtin-import -- workflow fixtures use files and the fake Claude CLI uses Node streams
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";

@@ -600,12 +600,15 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.backgroundCompactionEnabled),
             Effect.orElseSucceed(() => false),
           );
-      // Read per turn, so the feedback instruction follows the setting without a restart.
-      const agentFeedbackMode = Option.isNone(serverSettings)
-        ? Effect.succeed("off" as const)
+      // Read per turn, so these instructions follow the settings without a restart.
+      const turnInstructionSettings = Option.isNone(serverSettings)
+        ? Effect.succeed({ agentFeedback: "off" as const, helperRouting: false })
         : serverSettings.value.getSettings.pipe(
-            Effect.map((settings) => settings.agentFeedback.mode),
-            Effect.orElseSucceed(() => "off" as const),
+            Effect.map((settings) => ({
+              agentFeedback: settings.agentFeedback.mode,
+              helperRouting: settings.helperProviderOrder.length > 0,
+            })),
+            Effect.orElseSucceed(() => ({ agentFeedback: "off" as const, helperRouting: false })),
           );
       const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({
         id: thread.projectId,
@@ -3183,8 +3186,8 @@ export const layerWithOptions = (
           startTurn: (input) =>
             busyTurn(input, () =>
               prepareTextCache(input.message.attachments).pipe(
-                Effect.andThen(agentFeedbackMode),
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+                Effect.andThen(turnInstructionSettings),
+                Effect.flatMap((instructions) => runtime.startTurn({ ...input, ...instructions })),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),
