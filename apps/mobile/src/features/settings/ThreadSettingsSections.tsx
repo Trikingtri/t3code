@@ -23,6 +23,7 @@ import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { HelperProviderOrderSection } from "./components/HelperProviderOrderSection";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -257,6 +258,15 @@ export function AutoSettleSettingsRows(props: {
             onValueChange={(value) => writeToAll({ snoozeLimitedThreads: value })}
           />
         </SettingsSection>
+      ) : null}
+      {!projectSelected ? (
+        <HelperProviderOrderSection
+          order={referenceSettings.helperProviderOrder}
+          environmentId={reference.environment.environmentId}
+          severalSelected={selectedTargets.length > 1}
+          disabled={disabledFor("helperProviderOrder")}
+          onChange={(helperProviderOrder) => props.write({ helperProviderOrder })}
+        />
       ) : null}
       <SettingsSection title={gt`Auto-settle`}>
         <SettingsSwitchRow

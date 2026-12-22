@@ -114,6 +114,20 @@ export function summarizeContextTokenEfficiency(
   };
 }
 
+const LONGEST_USEFUL_CHAT_TOKENS = 384_000;
+
+/** The chat's size once it is close enough to compacting that a fresh start would cost less. */
+export function longChatTokens(
+  usage: Pick<ContextWindowSnapshot, "usedTokens" | "maxTokens" | "autoCompactThreshold"> | null,
+): number | null {
+  if (usage === null) return null;
+  const limit = Math.min(
+    usage.autoCompactThreshold ?? usage.maxTokens ?? LONGEST_USEFUL_CHAT_TOKENS,
+    LONGEST_USEFUL_CHAT_TOKENS,
+  );
+  return usage.usedTokens >= limit * 0.75 ? usage.usedTokens : null;
+}
+
 /** Provider turns outside rewound runs, whose usage describes context the conversation dropped. */
 export function keptProviderTurns(
   projection: Pick<ThreadStructure, "providerTurns" | "runs" | "attempts">,

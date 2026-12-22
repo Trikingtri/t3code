@@ -1,8 +1,9 @@
-import type {
-  OrchestratorMcpHelperRouting,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderUsageWindow,
+import {
+  PROVIDER_DISPLAY_NAMES,
+  type OrchestratorMcpHelperRouting,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 
 import { planUsageWindows, remainingPercent, windowLimitsModel } from "./usageLimits.ts";
@@ -78,4 +79,35 @@ export function resolveHelperRouting(input: {
     ...(nearLimit.length === 0 ? {} : { nearLimit }),
     instructions: HELPER_ROUTING_INSTRUCTIONS,
   };
+}
+
+/** The settings list: chosen providers in order, then the other usable ones, each with its edits. */
+export function helperOrderRows(
+  order: ReadonlyArray<ProviderInstanceId>,
+  providers: ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "driver" | "displayName" | "enabled" | "installed">
+  >,
+) {
+  const usable = providers.filter((provider) => provider.enabled && provider.installed);
+  const chosen = order.filter((id) => usable.some(({ instanceId }) => instanceId === id));
+  const swap = (index: number, by: -1 | 1) => {
+    const next = [...chosen];
+    [next[index], next[index + by]] = [next[index + by]!, next[index]!];
+    return next;
+  };
+  const others = usable.flatMap(({ instanceId }) =>
+    chosen.includes(instanceId) ? [] : [instanceId],
+  );
+  return [...chosen, ...others].map((id, index) => {
+    const provider = usable.find(({ instanceId }) => instanceId === id)!;
+    const on = index < chosen.length;
+    return {
+      id,
+      name: provider.displayName ?? PROVIDER_DISPLAY_NAMES[provider.driver] ?? id,
+      position: on ? index + 1 : null,
+      toggled: on ? chosen.filter((other) => other !== id) : [...chosen, id],
+      movedUp: on && index > 0 ? swap(index, -1) : null,
+      movedDown: on && index < chosen.length - 1 ? swap(index, 1) : null,
+    };
+  });
 }

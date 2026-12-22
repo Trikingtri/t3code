@@ -6979,10 +6979,17 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
 
   it.effect.each([
     {
-      name: "default unset",
+      name: "family limit when unset",
       autoCompactWindow: "",
-      model: "claude-sonnet-4-6",
-      threshold: undefined,
+      model: "claude-haiku-5-5",
+      threshold: 120_000,
+    },
+    {
+      name: "the user's own limit for the model",
+      autoCompactWindow: "",
+      model: "claude-haiku-5-5",
+      userSettings: '{"modelSettings":{"claude-haiku-5-5":{"autoCompactWindow":180000}}}',
+      threshold: 147_000,
     },
     {
       name: "explicit window",

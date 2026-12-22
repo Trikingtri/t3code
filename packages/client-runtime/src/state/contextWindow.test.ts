@@ -14,7 +14,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens, summarizeContextTokenEfficiency } from "./contextWindow.ts";
+import {
+  compactBeforeSendTokens,
+  longChatTokens,
+  summarizeContextTokenEfficiency,
+} from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -238,5 +242,15 @@ describe("summarizeContextTokenEfficiency", () => {
       tone: "warning",
       compactionRecommended: true,
     });
+  });
+});
+
+describe("longChatTokens", () => {
+  it.each([
+    { usedTokens: 89_000, autoCompactThreshold: 120_000, maxTokens: 200_000, long: false },
+    { usedTokens: 90_000, autoCompactThreshold: 120_000, maxTokens: 200_000, long: true },
+    { usedTokens: 288_000, autoCompactThreshold: null, maxTokens: 1_000_000, long: true },
+  ])("$usedTokens of $autoCompactThreshold / $maxTokens -> $long", ({ long, ...usage }) => {
+    expect(longChatTokens(usage)).toBe(long ? usage.usedTokens : null);
   });
 });

@@ -380,6 +380,18 @@ function isClaudeEnvTruthy(value: string | undefined): boolean {
   return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
+/** Where chats compact when the user set nothing: long ones cost more every turn and get less reliable. */
+const CLAUDE_FAMILY_CONTEXT_LIMITS = [
+  [/opus/i, 384_000],
+  [/sonnet/i, 250_000],
+  [/haiku/i, 120_000],
+] as const;
+
+function claudeFamilyCompactWindow(model: string): number | undefined {
+  const limit = CLAUDE_FAMILY_CONTEXT_LIMITS.find(([family]) => family.test(model))?.[1];
+  return limit === undefined ? undefined : limit + CLAUDE_AUTO_COMPACT_RESERVE_TOKENS;
+}
+
 function claudeAutoCompactThreshold(autoCompactWindow: string, maxTokens: number | null) {
   const windowTokens = Number(autoCompactWindow);
   return windowTokens > 0 && (maxTokens === null || windowTokens < maxTokens)
@@ -7040,11 +7052,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     Effect.provideService(Path.Path, path),
   );
 
-  const resolveAutoCompactWindow = Effect.fn("ClaudeAdapter.resolveAutoCompactWindow")(function* (
+  /** The user's own window per model: "" for Claude's default or no compaction, undefined when unset. */
+  const readCompactWindows = Effect.fn("ClaudeAdapter.readCompactWindows")(function* (
     cwd: string | null,
-    modelSelection: ModelSelection,
     launchArgSettings: ClaudeSdkSettings | undefined,
-  ) {
+  ): Effect.fn.Return<(model: string) => string | undefined> {
     const launchEnvString = (name: string) => {
       const value = launchArgSettings?.env?.[name];
       return typeof value === "string" ? value : undefined;
@@ -7055,7 +7067,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       isClaudeEnvTruthy(launchEnvString("DISABLE_AUTO_COMPACT")) ||
       launchArgSettings?.autoCompactEnabled === false
     ) {
-      return "";
+      return () => "";
     }
     const { contents, readEnv } = yield* readSettingsSnapshot(cwd, launchArgSettings);
     // With auto-compaction off Claude never compacts, so there is no threshold to report.
@@ -7063,7 +7075,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       isClaudeEnvTruthy(readEnv("DISABLE_COMPACT")) ||
       isClaudeEnvTruthy(readEnv("DISABLE_AUTO_COMPACT"))
     ) {
-      return "";
+      return () => "";
     }
     const compactSources = [
       launchArgSettings,
@@ -7072,9 +7084,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     const explicitEnabled = compactSources.find(
       (entry) => typeof entry?.autoCompactEnabled === "boolean",
     );
-    if (explicitEnabled?.autoCompactEnabled === false) return "";
+    if (explicitEnabled?.autoCompactEnabled === false) return () => "";
     if (adapterOptions.settings.autoCompactWindow !== "")
-      return adapterOptions.settings.autoCompactWindow;
+      return () => adapterOptions.settings.autoCompactWindow;
     const validWindow = (value: unknown) => {
       const selected = Option.getOrUndefined(decodeClaudeCompactWindow(value));
       return typeof selected === "number" && selected >= 100_000 && selected <= 1_000_000
@@ -7085,9 +7097,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     const envValue = readEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
     const envWindow =
       envValue === undefined ? undefined : validWindow(parseClaudeEnvTokenCount(envValue));
-    if (envWindow !== undefined) return envWindow;
-    const model = compileClaudeModelSelection(modelSelection).apiModelId.replace(/\[1m\]$/i, "");
-    const windowFrom = (settings: unknown) => {
+    if (envWindow !== undefined) return () => envWindow;
+    const windowFrom = (settings: unknown, model: string) => {
       if (typeof settings !== "object" || settings === null) return undefined;
       const models = Reflect.get(settings, "modelSettings");
       const modelSetting =
@@ -7100,11 +7111,41 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ? ""
         : (validWindow(modelWindow) ?? validWindow(Reflect.get(settings, "autoCompactWindow")));
     };
-    for (const entry of compactSources) {
-      const value = windowFrom(entry);
-      if (value !== undefined) return value;
+    return (model) => {
+      for (const entry of compactSources) {
+        const value = windowFrom(entry, model);
+        if (value !== undefined) return value;
+      }
+      return undefined;
+    };
+  });
+
+  const resolveAutoCompactWindow = Effect.fn("ClaudeAdapter.resolveAutoCompactWindow")(function* (
+    cwd: string | null,
+    modelSelection: ModelSelection,
+    launchArgSettings: ClaudeSdkSettings | undefined,
+  ) {
+    const windowFor = yield* readCompactWindows(cwd, launchArgSettings);
+    const model = compileClaudeModelSelection(modelSelection).apiModelId.replace(/\[1m\]$/i, "");
+    return windowFor(model) ?? String(claudeFamilyCompactWindow(model) ?? "");
+  });
+
+  /** Keyed by model, so Claude Code applies the right one when the chat switches model. */
+  const familyCompactSettings = Effect.fn("ClaudeAdapter.familyCompactSettings")(function* (
+    cwd: string | null,
+    launchArgSettings: ClaudeSdkSettings | undefined,
+    models: ReadonlyArray<string>,
+  ) {
+    const windowFor = yield* readCompactWindows(cwd, launchArgSettings);
+    const modelSettings: NonNullable<ClaudeSdkSettings["modelSettings"]> = {
+      ...launchArgSettings?.modelSettings,
+    };
+    for (const model of models) {
+      const autoCompactWindow = claudeFamilyCompactWindow(model);
+      if (autoCompactWindow === undefined || windowFor(model) !== undefined) continue;
+      modelSettings[model] = { ...modelSettings[model], autoCompactWindow };
     }
-    return "";
+    return modelSettings;
   });
 
   const userInvocableSkills = (cwd: string | null) =>
@@ -16291,12 +16332,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
           const shouldResume =
             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
-          const sdkSettings = withThreadSkillSettings(
-            launchArgSettings === undefined
-              ? undefined
-              : claudeSdkLaunchArgSettings(launchArgSettings),
-            mcpOverrides.sdkSettings,
-          );
+          const sdkSettings: ClaudeSdkSettings = {
+            ...withThreadSkillSettings(
+              launchArgSettings === undefined
+                ? undefined
+                : claudeSdkLaunchArgSettings(launchArgSettings),
+              mcpOverrides.sdkSettings,
+            ),
+            modelSettings: yield* familyCompactSettings(
+              turnInput.runtimePolicy.cwd,
+              launchArgSettings,
+              catalog.models.map(({ model }) => model.slug),
+            ),
+          };
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
             helperRouting: turnInput.helperRouting === true,
@@ -16313,7 +16361,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             attachmentsDir,
             settings: adapterOptions.settings,
             promptSuggestions,
-            ...(sdkSettings === undefined ? {} : { sdkSettings }),
+            sdkSettings,
             environment: claudeQueryEnvironment(
               {
                 ...adapterOptions.environment,

@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
   type EnvironmentId,
+  type ModelSelection,
   type ProviderInteractionMode,
   type RunId,
   type RuntimeMode,
@@ -167,5 +168,61 @@ export function useComposerResume(input: ComposerResumeInput) {
     });
   };
 
-  return { onResume, isResuming };
+  /** Sends `continue` on another provider, not the composer draft. False when nothing was sent. */
+  const onContinueOn = async (modelSelection: ModelSelection): Promise<boolean> => {
+    if (
+      !activeThread ||
+      isSendBusy ||
+      isResuming ||
+      isRevertingCheckpoint ||
+      threadDetailLoading ||
+      activeEnvironmentUnavailable ||
+      sendInFlightRef.current
+    ) {
+      return false;
+    }
+    const threadId = activeThread.id;
+    sendInFlightRef.current = true;
+    setResumingThreadKeys((current) => new Set(current).add(routeThreadKey));
+    setThreadError(threadId, null);
+    const send = async () => {
+      const settingsResult = await persistThreadSettingsForNextTurn({
+        threadId,
+        createdAt: new Date().toISOString(),
+        ...(localCheckoutBranchMismatch
+          ? { branch: localCheckoutBranchMismatch.currentBranch }
+          : {}),
+        runtimeMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
+      });
+      if (settingsResult._tag === "Failure") return settingsResult;
+      return startThreadTurn({
+        environmentId,
+        input: {
+          threadId,
+          modelSelection,
+          message: { messageId: newMessageId(), role: "user", text: "continue", attachments: [] },
+          runtimeMode,
+          interactionMode: DEFAULT_INTERACTION_MODE,
+          dispatchMode: "start",
+        },
+      });
+    };
+    const result = await send();
+    sendInFlightRef.current = false;
+    setResumingThreadKeys((current) => {
+      const next = new Set(current);
+      next.delete(routeThreadKey);
+      return next;
+    });
+    if (result._tag === "Success") {
+      clearUsageLimitsFor(routeThreadKey);
+      if (currentRouteThreadKeyRef.current === routeThreadKey) scrollToEnd();
+      return true;
+    }
+    if (!isAtomCommandInterrupted(result)) throw squashAtomCommandFailure(result);
+    return false;
+  };
+
+  return { onResume, onContinueOn, isResuming };
 }

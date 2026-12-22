@@ -952,7 +952,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
+          "One limit for every model, from 100,000 to 1,000,000 tokens. Leave empty to compact Opus at 384,000, Sonnet at 250,000 and Haiku at 120,000.",
         providerSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",

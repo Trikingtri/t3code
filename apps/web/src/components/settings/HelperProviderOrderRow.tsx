@@ -1,8 +1,5 @@
-import {
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
+import { helperOrderRows } from "@t3tools/shared/helperRouting";
 import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 
@@ -18,15 +15,7 @@ export function HelperProviderOrderRow(props: {
   readonly onChange: (order: ReadonlyArray<ProviderInstanceId>) => void;
 }) {
   const gt = useGT();
-  const usable = props.providers.filter((provider) => provider.enabled && provider.installed);
-  const chosen = props.order.flatMap((id) => usable.filter(({ instanceId }) => instanceId === id));
-  const rows = [...chosen, ...usable.filter(({ instanceId }) => !props.order.includes(instanceId))];
-  const chosenIds = chosen.map(({ instanceId }) => instanceId);
-  const swap = (index: number, by: -1 | 1) => {
-    const next = [...chosenIds];
-    [next[index], next[index + by]] = [next[index + by]!, next[index]!];
-    props.onChange(next);
-  };
+  const rows = helperOrderRows(props.order, props.providers);
 
   return (
     <SettingsRow
@@ -37,54 +26,41 @@ export function HelperProviderOrderRow(props: {
       description={gt`Agents hand subtasks to the first provider that is on and has at least 10% of its limit left. With all off, each agent chooses for itself.`}
     >
       <ol className="mt-2 flex flex-col">
-        {rows.map((provider, index) => {
-          const name =
-            provider.displayName ?? PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.instanceId;
-          const on = index < chosen.length;
-          return (
-            <li key={provider.instanceId} className="flex items-center gap-2 py-1.5">
-              <span className="w-4 text-xs tabular-nums text-muted-foreground">
-                {on ? index + 1 : null}
-              </span>
-              <span className="min-w-0 flex-1 text-sm break-words">{name}</span>
-              {on ? (
-                <>
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost-muted"
-                    disabled={index === 0}
-                    aria-label={gt`Move ${{ name }} up`}
-                    onClick={() => swap(index, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost-muted"
-                    disabled={index === chosen.length - 1}
-                    aria-label={gt`Move ${{ name }} down`}
-                    onClick={() => swap(index, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                </>
-              ) : null}
-              <Switch
-                checked={on}
-                aria-label={gt`Use ${{ name }} for subtasks`}
-                onCheckedChange={(checked) =>
-                  props.onChange(
-                    checked
-                      ? [...chosenIds, provider.instanceId]
-                      : chosenIds.filter((id) => id !== provider.instanceId),
-                  )
-                }
-              />
-            </li>
-          );
-        })}
+        {rows.map(({ id, name, position, toggled, movedUp, movedDown }) => (
+          <li key={id} className="flex items-center gap-2 py-1.5">
+            <span className="w-4 text-xs tabular-nums text-muted-foreground">{position}</span>
+            <span className="min-w-0 flex-1 text-sm break-words">{name}</span>
+            {position === null ? null : (
+              <>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  disabled={movedUp === null}
+                  aria-label={gt`Move ${{ name }} up`}
+                  onClick={() => movedUp && props.onChange(movedUp)}
+                >
+                  <ArrowUpIcon />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  disabled={movedDown === null}
+                  aria-label={gt`Move ${{ name }} down`}
+                  onClick={() => movedDown && props.onChange(movedDown)}
+                >
+                  <ArrowDownIcon />
+                </Button>
+              </>
+            )}
+            <Switch
+              checked={position !== null}
+              aria-label={gt`Use ${{ name }} for subtasks`}
+              onCheckedChange={() => props.onChange(toggled)}
+            />
+          </li>
+        ))}
       </ol>
       {rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">

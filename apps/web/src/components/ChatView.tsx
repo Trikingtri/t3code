@@ -46,6 +46,7 @@ import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
+import { continueOnNextProvider } from "@t3tools/client-runtime/continue-on-next-provider";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
@@ -81,7 +82,9 @@ import { buildCompactThreadHandoffBrief } from "@t3tools/client-runtime/compact-
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readFullThreadTurnItems } from "../state/entities";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
-import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { formatContextWindowTokens } from "../lib/contextWindow";
+import { freshSessionBannerItem, longChatBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import {
   armFreshSession,
@@ -99,7 +102,10 @@ import {
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  threadCanStartHandoff,
+  threadHandoffClosesComposer,
+} from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
@@ -292,6 +298,7 @@ import {
   useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useDeadlinePassed, useNowAfter, useNowAfterDeadlines } from "../hooks/useDeadline";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
@@ -441,6 +448,7 @@ import {
   keptProviderTurns,
   latestProviderTurnTokenUsage,
   resumeCompactionAvailableAtMs,
+  longChatTokens,
 } from "@t3tools/client-runtime/state/context-window";
 import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
@@ -3117,8 +3125,8 @@ export default function ChatView(props: ChatViewProps) {
   };
   const toggleKeepFullHistoryStable = useStableCallback(toggleKeepFullHistory);
   const armFreshSessionStable = useStableCallback(() => armFreshSession(routeThreadKey));
-  const saveThreadHandoffStable = useStableCallback(() => {
-    if (!activeThread) return;
+  const saveCurrentHandoff = () => {
+    if (!activeThread) return null;
     const items = readFullThreadTurnItems(scopeThreadRef(environmentId, activeThread.id));
     const built = buildCompactThreadHandoffBrief({
       items,
@@ -3126,7 +3134,31 @@ export default function ChatView(props: ChatViewProps) {
       branch: activeThreadBranch,
       worktreePath: activeThread.worktreePath,
     });
-    const saved = saveThreadHandoff(routeThreadKey, built);
+    return saveThreadHandoff(routeThreadKey, built);
+  };
+  const formattingLocale = useFormattingLocale();
+  const [longChatDismissedKeys, setLongChatDismissedKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const shownLongChatTokens =
+    freshSessionCommandAvailable &&
+    !freshSessionPending &&
+    pendingHandoff === null &&
+    !isWorking &&
+    !longChatDismissedKeys.has(routeThreadKey)
+      ? longChatTokens(activeContextWindow)
+      : null;
+  const startFreshWithHandoffStable = useStableCallback(() => {
+    if (saveCurrentHandoff() === null) return;
+    armFreshSession(routeThreadKey, { includeSavedHandoff: true });
+    focusComposerStable();
+  });
+  const dismissLongChatStable = useStableCallback(() =>
+    setLongChatDismissedKeys((current) => new Set(current).add(routeThreadKey)),
+  );
+  const saveThreadHandoffStable = useStableCallback(() => {
+    const saved = saveCurrentHandoff();
+    if (saved === null) return;
     void writeTextToClipboard(saved.markdown);
     toastManager.add(
       stackedThreadToast({
@@ -3162,6 +3194,28 @@ export default function ChatView(props: ChatViewProps) {
     );
     return item ? [item] : [];
   });
+  const continueNowMs = Date.parse(useNowMinute());
+  const continueTarget =
+    limitRecoveryRun !== null &&
+    activeThread &&
+    serverConfig &&
+    canOperateThread &&
+    supportsProviderSwitchingViaHandoff &&
+    !isProviderSubagent &&
+    missingWorkspace === null &&
+    !threadHandoffClosesComposer(activeThreadShell?.handoff)
+      ? continueOnNextProvider({
+          source: {
+            settings,
+            providers: providerStatuses,
+            managedPolicy: serverConfig.managedPolicy,
+          },
+          project: activeProject,
+          currentInstanceId:
+            activeRuntime?.providerInstanceId ?? activeThread.modelSelection.instanceId,
+          now: continueNowMs,
+        })
+      : null;
   const limitRecoveryBanner = useUsageLimitRecoveryBannerItem(
     limitRecoveryRun !== null && activeThreadShell !== null
       ? {
@@ -3178,6 +3232,19 @@ export default function ChatView(props: ChatViewProps) {
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
+          continueOn:
+            continueTarget === null
+              ? null
+              : {
+                  provider: continueTarget.displayName,
+                  run: () => {
+                    const { modelSelection } = continueTarget;
+                    onProviderModelSelectStable(modelSelection.instanceId, modelSelection.model, {
+                      focusComposer: false,
+                    });
+                    return onContinueOn(modelSelection);
+                  },
+                },
           onChange: async (limitRecovery) => {
             const result = await updateThreadMetadata({
               environmentId,
@@ -3257,7 +3324,18 @@ export default function ChatView(props: ChatViewProps) {
               freshSessionHandoff?.estimatedTokens,
             ),
           ]
-        : [];
+        : shownLongChatTokens !== null && limitRecoveryItems.length === 0
+          ? [
+              longChatBannerItem(
+                {
+                  tokens: formatContextWindowTokens(shownLongChatTokens, formattingLocale),
+                  onStartFresh: startFreshWithHandoffStable,
+                  onDismiss: dismissLongChatStable,
+                },
+                messages,
+              ),
+            ]
+          : [];
     const heldSendItems = composerSendHeld
       ? [
           heldComposerSendBannerItem(
@@ -3626,7 +3704,7 @@ export default function ChatView(props: ChatViewProps) {
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
-  const { onResume, isResuming } = useComposerResume({
+  const { onResume, onContinueOn, isResuming } = useComposerResume({
     environmentId,
     routeThreadKey,
     currentRouteThreadKeyRef,

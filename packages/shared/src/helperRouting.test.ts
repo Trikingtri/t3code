@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
 
-import { resolveHelperRouting } from "./helperRouting.ts";
+import { helperOrderRows, resolveHelperRouting } from "./helperRouting.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const LATER = "2026-12-22T15:00:00.000Z";
@@ -93,5 +93,36 @@ describe("resolveHelperRouting", () => {
     const spent = provider("codex", "codex", ["gpt-6-luna"], [{ id: "primary", usedPercent: 99 }]);
     assert.isUndefined(route([spent]));
     assert.isUndefined(resolveHelperRouting({ order: [], providers: [spent], now: NOW }));
+  });
+});
+
+describe("helperOrderRows", () => {
+  const usable = (id: ProviderInstanceId, installed = true) => ({
+    instanceId: id,
+    driver: ProviderDriverKind.make(id),
+    enabled: true,
+    installed,
+  });
+
+  it("lists chosen providers first and leaves out ones that are not installed", () => {
+    const rows = helperOrderRows(
+      [codex, antigravity],
+      [usable(claude), usable(antigravity, false), usable(codex)],
+    );
+    assert.deepEqual(
+      rows.map(({ id, position, toggled }) => ({ id, position, toggled })),
+      [
+        { id: codex, position: 1, toggled: [] },
+        { id: claude, position: null, toggled: [codex, claude] },
+      ],
+    );
+  });
+
+  it("moves a provider only where there is room", () => {
+    const [first, last] = helperOrderRows([codex, claude], [usable(claude), usable(codex)]);
+    assert.isNull(first!.movedUp);
+    assert.deepEqual(first!.movedDown, [claude, codex]);
+    assert.deepEqual(last!.movedUp, [claude, codex]);
+    assert.isNull(last!.movedDown);
   });
 });

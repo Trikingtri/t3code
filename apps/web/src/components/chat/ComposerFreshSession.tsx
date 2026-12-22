@@ -1,9 +1,37 @@
 import { mSource, msg } from "gt-react";
-import { EraserIcon } from "lucide-react";
+import { EraserIcon, GaugeIcon } from "lucide-react";
 
 import type { MessageResolver } from "../../i18n/messages";
+import { InlineButton } from "../ui/button";
 
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+
+/** Offers `/handoff new` before the chat compacts: the brief is built here, without the model. */
+export function longChatBannerItem(
+  input: {
+    readonly tokens: string;
+    readonly onStartFresh: () => void;
+    readonly onDismiss: () => void;
+  },
+  resolve: MessageResolver = mSource,
+): ComposerBannerStackItem {
+  return {
+    id: "long-chat",
+    variant: "info",
+    icon: <GaugeIcon />,
+    title: resolve(msg`This chat is long (~${{ tokens: input.tokens }} tokens)`),
+    description: resolve(msg("Starting fresh costs less per message.")),
+    actions: (
+      <span className="px-1">
+        <InlineButton touchTarget="padded" onClick={input.onStartFresh}>
+          {resolve(msg("Start fresh with handoff"))}
+        </InlineButton>
+      </span>
+    ),
+    dismissLabel: resolve(msg("Keep the current session")),
+    onDismiss: input.onDismiss,
+  };
+}
 
 /** Shown while `/clear` or `/handoff new` is armed; dismissing it keeps the current conversation. */
 export function freshSessionBannerItem(

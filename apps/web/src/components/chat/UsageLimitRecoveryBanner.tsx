@@ -37,6 +37,8 @@ type RecoveryProps = {
   timestampFormat: TimestampFormat;
   resetPassed?: boolean;
   displayPassed?: boolean;
+  /** `run` resolves to whether the message was sent. */
+  continueOn?: { provider: string; run: () => Promise<boolean> } | null;
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
 };
 
@@ -98,9 +100,17 @@ function usageLimitRecoveryBannerItem(
   const displayPassed = props.displayPassed ?? (displayAtMs !== null && displayAtMs <= Date.now());
   const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
-  const recoveryActions = canSchedule ? (
+  const scheduleActions = canSchedule ? (
     <RecoveryActions key={`${runId}:${resetAt}`} {...props} />
   ) : null;
+  const recoveryActions = props.continueOn ? (
+    <>
+      <ContinueOnAction key={runId} {...props.continueOn} />
+      {scheduleActions}
+    </>
+  ) : (
+    scheduleActions
+  );
   const resumesUpcoming = resumes && !displayPassed;
   const shownAt = resumesUpcoming ? displayAt : resetAt;
   const formattedTime = shownAt
@@ -155,6 +165,33 @@ function usageLimitRecoveryBannerItem(
       </>
     ),
   };
+}
+
+function ContinueOnAction({ provider, run }: NonNullable<RecoveryProps["continueOn"]>) {
+  const m = useMessages();
+  const gt = useGT();
+  const [pending, setPending] = useState(false);
+  async function continueThread() {
+    setPending(true);
+    try {
+      // Stays disabled once sent: the banner takes a moment to clear, and a second press would resend.
+      if (await run()) return;
+    } catch (cause) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not continue thread")),
+        description: thrownErrorMessage(cause, m) ?? m(msg("An error occurred.")),
+      });
+    }
+    setPending(false);
+  }
+  return (
+    <span className="px-1">
+      <InlineButton touchTarget="padded" disabled={pending} onClick={() => void continueThread()}>
+        {gt`Continue on ${{ provider }}`}
+      </InlineButton>
+    </span>
+  );
 }
 
 function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {

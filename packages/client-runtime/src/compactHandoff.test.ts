@@ -103,38 +103,49 @@ describe("compactHandoff", () => {
     expect(brief.estimatedTokens).toBeLessThan(700);
   });
 
-  it("keeps the latest messages when a busy thread goes over the size limit", () => {
+  it("keeps the user's decisions and open failures when a busy thread goes over the size limit", () => {
+    const run = (input: string, exitCode: number) => ({
+      type: "command_execution",
+      input,
+      exitCode,
+      output: "AssertionError: expected 3 rows ".repeat(30),
+    });
     const items = [
-      { type: "user_message", text: "Build the import screen. ".repeat(12) },
-      ...Array.from({ length: 16 }, (_, index) => ({
+      { type: "user_message", text: "Build the import screen. ".repeat(60) },
+      { type: "user_message", text: "Never touch the parser." },
+      ...Array.from({ length: 60 }, (_, index) => ({
         type: "file_change",
-        fileName: `apps/web/src/components/settings/ImportScreenPart${index}.tsx`,
-        additions: 20,
-        deletions: 3,
+        fileName: `apps/web/src/components/settings/${"nested/".repeat(20)}Part${index}.tsx`,
       })),
-      {
-        type: "todo_list",
-        steps: Array.from({ length: 6 }, () => ({
-          text: "Wire it. ".repeat(20),
-          status: "pending",
-        })),
-      },
-      ...Array.from({ length: 3 }, () => ({
-        type: "command_execution",
-        input: "vp test run ImportScreen.test.tsx ".repeat(4),
-        exitCode: 1,
-        output: "AssertionError: expected 3 rows ".repeat(10),
+      ...Array.from({ length: 12 }, () => ({
+        type: "assistant_message",
+        text: "Trying another way. ".repeat(40),
       })),
-      { type: "assistant_message", text: "The CSV header row is the cause." },
-      { type: "user_message", text: "Leave the parser alone." },
+      run("vp run check", 1),
+      run("vp test run Import.test.tsx", 1),
+      run("vp run check", 0),
+      { type: "user_message", text: "Use the header row." },
+      { type: "assistant_message", text: `The header row is the cause. ${"Detail. ".repeat(400)}` },
     ].map((item, index) => makeProjected(index, item));
 
     const { markdown } = buildCompactThreadHandoffBrief({ items, threadId: "thread-1" });
 
-    expect(markdown.length).toBeLessThanOrEqual(2600);
-    expect(markdown).toContain("Assistant: The CSV header row is the cause.");
-    expect(markdown).toContain("User: Leave the parser alone.");
+    expect(markdown.length).toBeLessThanOrEqual(10_000);
+    expect(markdown).toContain("- Never touch the parser.\n- Use the header row.");
+    expect(markdown).toContain("The header row is the cause.");
+    expect(markdown).toContain("FAIL (exit 1): `vp test run Import.test.tsx`");
+    expect(markdown).not.toContain("FAIL (exit 1): `vp run check`");
     expect(markdown).toContain("t3_thread_read");
+  });
+
+  it("drops the oldest user messages first and says how many", () => {
+    const items = Array.from({ length: 30 }, (_, index) =>
+      makeProjected(index, { type: "user_message", text: `Note ${index}: ${"x".repeat(300)}` }),
+    );
+    const { markdown } = buildCompactThreadHandoffBrief({ items, threadId: "thread-1" });
+    expect(markdown).toContain("Note 29:");
+    expect(markdown).not.toContain("Note 1:");
+    expect(markdown).toContain("(18 earlier left out)");
   });
 
   it("reads saved handoffs back after a restart", async () => {

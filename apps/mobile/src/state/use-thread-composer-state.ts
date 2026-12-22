@@ -102,6 +102,7 @@ import {
   scheduleUnusedComposerAttachmentCleanup,
   setComposerDraftText,
   setFreshSessionPending,
+  updateComposerDraftSettings,
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
@@ -1122,6 +1123,27 @@ export function useThreadComposerState(input: {
     return messageId;
   };
 
+  /** Queues `continue` on another provider and leaves the composer draft's text alone. */
+  const onContinueOn = async (modelSelection: ModelSelection) => {
+    if (!selectedThreadShell) return;
+    const thread = selectedThreadShell;
+    updateComposerDraftSettings(activeComposerDraftKey(thread), { modelSelection });
+    const metadata = makeQueuedMessageMetadata();
+    await enqueueThreadOutboxMessage({
+      environmentId: thread.environmentId,
+      threadId: thread.id,
+      messageId: MessageId.make(metadata.messageId),
+      commandId: CommandId.make(metadata.commandId),
+      text: "continue",
+      restoreToDraft: false,
+      attachments: [],
+      modelSelection,
+      runtimeMode: thread.runtimeMode,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      createdAt: metadata.createdAt,
+    });
+  };
+
   const onChangeDraftMessage = (value: string) => {
     if (!selectedThreadShell) {
       return;
@@ -1210,6 +1232,7 @@ export function useThreadComposerState(input: {
     onRemoveDraftImage,
     onSendMessage,
     onSendCommand,
+    onContinueOn,
     sideChatUnavailableReason,
   };
 }

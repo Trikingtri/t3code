@@ -66,6 +66,7 @@ import type {
   ServerConfig as T3ServerConfig,
   UsageLimitsReport,
   RunId,
+  ModelSelection,
 } from "@t3tools/contracts";
 import {
   appendCodexArtifactTemplateUsePrompt,
@@ -369,6 +370,7 @@ export interface ThreadDetailScreenProps {
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
+  readonly onContinueOn: (modelSelection: ModelSelection) => Promise<void>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -2073,6 +2075,15 @@ function ThreadDetailBody(
                       key={props.selectedThread.latestRun?.runId}
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
+                      serverConfig={props.serverConfig}
+                      onContinueOn={
+                        props.canOperateThread &&
+                        props.canSwitchThreadProvider &&
+                        !props.missingWorkspace &&
+                        !threadHandoffClosesComposer(props.selectedThread.handoff)
+                          ? props.onContinueOn
+                          : null
+                      }
                     />
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}

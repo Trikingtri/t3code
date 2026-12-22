@@ -6,7 +6,9 @@ import {
   limitRecoveryOwnsSnooze,
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { continueOnNextProvider } from "@t3tools/client-runtime/continue-on-next-provider";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ModelSelection, ServerConfig } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -21,17 +23,23 @@ import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
+import { useDeadlinePassed, useNowAfter, useNowMinuteMs } from "../../lib/clock";
 import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
+import { useProject } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
+  serverConfig,
+  onContinueOn,
 }: {
   thread: EnvironmentThreadShell;
   environmentId: EnvironmentId;
+  serverConfig: ServerConfig | null;
+  /** Null while this thread cannot switch providers or take a message. */
+  onContinueOn: ((modelSelection: ModelSelection) => Promise<void>) | null;
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -39,6 +47,9 @@ export function UsageLimitRecoveryCard({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const runId = thread.latestRun?.runId;
+  const project = useProject(scopeProjectRef(environmentId, thread.projectId));
+  const [continuing, setContinuing] = useState(false);
+  const minuteNowMs = useNowMinuteMs();
   const recovery = thread.limitRecovery;
   const nowMs = useNowAfter(thread.snoozedUntil ? Date.parse(thread.snoozedUntil) : null);
   const resetAt = threadLimitNoticeResetAt(thread, nowMs);
@@ -74,6 +85,15 @@ export function UsageLimitRecoveryCard({
     !runId
   )
     return null;
+  const target =
+    onContinueOn && serverConfig
+      ? continueOnNextProvider({
+          source: serverConfig,
+          project,
+          currentInstanceId: thread.runtime.providerInstanceId ?? thread.modelSelection.instanceId,
+          now: minuteNowMs,
+        })
+      : null;
   const resumes = canSchedule && scheduled;
   const resumesUpcoming = resumes && !displayPassed;
   const isRetry = resetAt !== (thread.runtime.usageLimitResetAt ?? null);
@@ -126,6 +146,18 @@ export function UsageLimitRecoveryCard({
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
       setError(errorDisplayMessage(cause, m) ?? gt`Could not change limit recovery.`);
+    }
+  }
+  async function continueThread(modelSelection: ModelSelection) {
+    if (!onContinueOn) return;
+    setContinuing(true);
+    setError(null);
+    try {
+      // Stays disabled once queued, so a second press cannot send another.
+      await onContinueOn(modelSelection);
+    } catch (cause) {
+      setError(errorDisplayMessage(cause, m) ?? gt`Could not continue thread.`);
+      setContinuing(false);
     }
   }
   const action = workspaceLimit
@@ -199,9 +231,16 @@ export function UsageLimitRecoveryCard({
         {workspaceLimit && isRetry && resumes && resetText !== null ? (
           <Text className="text-sm text-foreground-muted">{resetText}</Text>
         ) : null}
-        {chatGptLimit || canSchedule ? (
+        {chatGptLimit || canSchedule || target ? (
           // The margins cancel the 44pt touch height so the links sit 8pt under the text.
           <View className="-mb-3 -mt-2 flex-row flex-wrap gap-x-4">
+            {target ? (
+              <RecoveryAction
+                label={gt`Continue on ${{ provider: target.displayName }}`}
+                disabled={continuing}
+                onPress={() => void continueThread(target.modelSelection)}
+              />
+            ) : null}
             {chatGptLimit ? (
               <RecoveryAction
                 label={action.label}

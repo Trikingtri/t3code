@@ -18,7 +18,9 @@ export interface CompactThreadHandoffBrief {
   readonly messageCount: number;
 }
 
-const DEFAULT_MAX_CHARS = 2600;
+/** About 2,500 tokens. Shorter briefs cost more overall: the next agent rediscovers what they left out. */
+const DEFAULT_MAX_CHARS = 10_000;
+const USER_MESSAGES_MAX_CHARS = 3_500;
 const HANDOFF_BLOCK_PATTERN = /^\s*<handoff_context>[\s\S]*?<\/handoff_context>\s*/i;
 
 /** Removes a leading `<handoff_context>` block so chaining `/handoff new` never nests old briefs. */
@@ -52,6 +54,17 @@ function clipTail(text: string, maxChars: number): string {
   const normalized = collapseWhitespace(text);
   if (normalized.length <= maxChars) return normalized;
   return `…${normalized.slice(normalized.length - Math.max(0, maxChars - 1)).trimStart()}`;
+}
+
+/** The newest entries that fit, in their original order. */
+function keepNewest(lines: ReadonlyArray<string>, maxChars: number): ReadonlyArray<string> {
+  let used = 0;
+  let start = lines.length;
+  while (start > 0 && used + lines[start - 1]!.length + 1 <= maxChars) {
+    start -= 1;
+    used += lines[start]!.length + 1;
+  }
+  return lines.slice(start);
 }
 
 function estimateTokens(text: string): number {
@@ -126,10 +139,10 @@ export function buildCompactThreadHandoffBrief(
         item.outputIndicatesFailure === true ||
         (item.exitCode !== undefined && item.exitCode !== 0);
       commands.push({
-        input: clipText(item.input.replace(/\s+/g, " "), 110),
+        input: clipText(item.input.replace(/\s+/g, " "), 160),
         failed,
         exitCode: item.exitCode,
-        outputTail: failed && item.output ? clipTail(item.output, 200) : "",
+        outputTail: failed && item.output ? clipTail(item.output, 400) : "",
       });
       continue;
     }
@@ -141,7 +154,7 @@ export function buildCompactThreadHandoffBrief(
   const sections: string[] = [];
   const firstUser = conversation.find((entry) => entry.role === "user");
   if (firstUser) {
-    sections.push(`Goal: ${clipText(firstUser.text, 260)}`);
+    sections.push(`Goal: ${clipText(firstUser.text, 800)}`);
   }
   const focus = input.focus?.trim();
   if (focus) {
@@ -156,54 +169,58 @@ export function buildCompactThreadHandoffBrief(
   }
 
   // Sections run from most to least important, because a brief over budget loses its end.
-  // The first user message is skipped when Goal already shows it.
-  const recentMessages = conversation.slice(-4);
-  if (recentMessages.length > 0) {
-    const latestAssistantIdx = recentMessages.reduce(
-      (last, entry, idx) => (entry.role === "assistant" ? idx : last),
-      -1,
+  const assistantTexts = conversation.flatMap((entry) =>
+    entry.role === "assistant" ? [entry.text] : [],
+  );
+  const latestReply = assistantTexts.at(-1);
+  if (latestReply !== undefined) {
+    sections.push(`Where it stands (last reply):\n${clipText(latestReply, 2_000)}`);
+  }
+
+  // The user's own words hold the decisions and limits a summary tends to drop.
+  const laterUserLines = conversation.flatMap((entry) =>
+    entry.role === "user" && entry !== firstUser ? [`- ${clipText(entry.text, 500)}`] : [],
+  );
+  const userLines = keepNewest(laterUserLines, USER_MESSAGES_MAX_CHARS);
+  if (userLines.length > 0) {
+    const omitted = laterUserLines.length - userLines.length;
+    sections.push(
+      `User's messages since, oldest first${omitted > 0 ? ` (${omitted} earlier left out)` : ""}:\n${userLines.join("\n")}`,
     );
-    const turnLines: string[] = [];
-    for (let idx = 0; idx < recentMessages.length; idx += 1) {
-      const entry = recentMessages[idx]!;
-      if (
-        idx === 0 &&
-        firstUser &&
-        conversation.length <= recentMessages.length &&
-        entry.role === "user" &&
-        entry.text === firstUser.text
-      ) {
-        continue;
-      }
-      const limit = idx === latestAssistantIdx ? 680 : 200;
-      const label = entry.role === "user" ? "User" : "Assistant";
-      turnLines.push(`- ${label}: ${clipText(entry.text, limit)}`);
-    }
-    if (turnLines.length > 0) {
-      sections.push(`Recent progress:\n${turnLines.join("\n")}`);
-    }
   }
 
   if (latestTodos.length > 0) {
     const todoLines = latestTodos
-      .slice(0, 6)
+      .slice(0, 12)
       .map((step) => `- [${step.status}] ${clipText(step.text, 120)}`);
     sections.push(`Checklist:\n${todoLines.join("\n")}`);
   }
 
-  if (commands.length > 0) {
-    const recentCommands = commands.slice(-3).map((cmd) => {
-      if (!cmd.failed) return `- PASS: \`${cmd.input}\``;
-      const code = cmd.exitCode === undefined ? "" : ` (exit ${cmd.exitCode})`;
-      const tail = cmd.outputTail ? `\n  ${cmd.outputTail.replace(/\n/g, "\n  ")}` : "";
-      return `- FAIL${code}: \`${cmd.input}\`${tail}`;
+  const lastRuns = [...new Map(commands.map((command) => [command.input, command])).values()];
+  const failing = lastRuns.filter((command) => command.failed).slice(-4);
+  if (failing.length > 0) {
+    const lines = failing.map(({ input: command, exitCode, outputTail }) => {
+      const code = exitCode === undefined ? "" : ` (exit ${exitCode})`;
+      const tail = outputTail ? `\n  ${outputTail.replace(/\n/g, "\n  ")}` : "";
+      return `- FAIL${code}: \`${command}\`${tail}`;
     });
-    sections.push(`Recent commands:\n${recentCommands.join("\n")}`);
+    sections.push(`Failed and not passed since:\n${lines.join("\n")}`);
+  }
+  const passing = commands.filter((command) => !command.failed).slice(-4);
+  if (passing.length > 0) {
+    const lines = passing.map((command) => `- PASS: \`${command.input}\``);
+    sections.push(`Recent commands:\n${lines.join("\n")}`);
+  }
+
+  const earlierReplies = assistantTexts.slice(-4, -1);
+  if (earlierReplies.length > 0) {
+    const lines = earlierReplies.map((text) => `- ${clipText(text, 300)}`);
+    sections.push(`Earlier replies:\n${lines.join("\n")}`);
   }
 
   const touchedFiles = Array.from(fileStats.entries());
   if (touchedFiles.length > 0) {
-    const shownFiles = touchedFiles.slice(-14).map(([fileName, stats]) => {
+    const shownFiles = touchedFiles.slice(-20).map(([fileName, stats]) => {
       const delta =
         stats.additions > 0 || stats.deletions > 0
           ? ` (+${stats.additions}/-${stats.deletions})`
@@ -216,7 +233,7 @@ export function buildCompactThreadHandoffBrief(
     );
   }
 
-  const pointer = `Recover older details only if needed: t3_thread_read({ threadId: "${input.threadId}", view: "activity" })`;
+  const pointer = `Check the repo before relying on this. Recover older details only if needed: t3_thread_read({ threadId: "${input.threadId}", view: "activity" })`;
   const header = "Compact handoff from earlier in this thread (fresh context started):";
   const bodyBudget = Math.max(300, maxChars - header.length - pointer.length - 8);
   let body = sections.join("\n\n");

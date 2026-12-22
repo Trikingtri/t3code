@@ -42,6 +42,7 @@
     "./image-attachment-size": "./src/imageAttachmentSize.ts",
     "./diff-file-order": "./src/diffFileOrder.ts",
     "./handoff": "./src/handoff.ts",
+    "./continue-on-next-provider": "./src/continueOnNextProvider.ts",
     "./compact-handoff": "./src/compactHandoff.ts",
     "./device/stream": "./src/device/stream.ts",
     "./device/hub-access": "./src/device/hubAccess.ts",
