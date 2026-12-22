@@ -1736,6 +1736,8 @@ function ThreadRouteContent(
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
         onContinueOn={composer.onContinueOn}
+        longChatTokens={composer.longChatTokens}
+        onStartFreshWithHandoff={composer.onStartFreshWithHandoff}
         onReconnectEnvironment={handleReconnectEnvironment}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onRespondToApproval={requests.onRespondToApproval}

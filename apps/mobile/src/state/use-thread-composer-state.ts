@@ -5,7 +5,13 @@ import * as Dialog from "../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
-import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
+import {
+  compactBeforeSendTokens,
+  deriveLatestContextWindowSnapshot,
+  latestProviderTurnTokenUsage,
+  longChatTokens,
+} from "@t3tools/client-runtime/state/context-window";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   runStopRequested,
@@ -237,6 +243,26 @@ export function useThreadDraftForThread(input: {
   };
 }
 
+function saveThreadHandoffBrief(thread: EnvironmentThreadShell, threadKey: string, focus?: string) {
+  return threadHandoffs.save(
+    threadKey,
+    {
+      items:
+        appAtomRegistry.get(
+          environmentThreadDetails.threadAtom({
+            environmentId: thread.environmentId,
+            threadId: thread.id,
+          }),
+        )?.projection.visibleTurnItems ?? [],
+      threadId: thread.id,
+      branch: thread.branch,
+      worktreePath: thread.worktreePath,
+      ...(focus ? { focus } : {}),
+    },
+    Date.now(),
+  );
+}
+
 export function useThreadComposerState(input: {
   readonly workspaceMissing?: boolean;
   /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
@@ -463,6 +489,24 @@ export function useThreadComposerState(input: {
     : null;
 
   const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
+  const contextProjection = selectedThreadProjection?.projection ?? null;
+  const contextProviderThread = contextProjection?.providerThreads.find(
+    ({ id }) => id === contextProjection.thread.activeProviderThreadId,
+  );
+  const shownLongChatTokens =
+    contextProjection === null || activeThreadBusy || runlessWorkActive || isCompacting
+      ? null
+      : longChatTokens(
+          deriveLatestContextWindowSnapshot(
+            selectedThreadVisibleTurnItems,
+            latestProviderTurnTokenUsage(
+              contextProjection.providerTurns,
+              contextProjection,
+              contextProviderThread,
+            ),
+            contextProviderThread,
+          ),
+        );
   const resumeCompactionTokens = (selection: ModelSelection | null, text: string, now: string) =>
     selectedEnvironmentRuntime?.connectionState === "connected" &&
     selectedThreadProjection !== null &&
@@ -835,24 +879,7 @@ export function useThreadComposerState(input: {
     let forceFreshContext = false;
     const handoffCommand = canRunFreshCommands ? parseHandoffComposerCommand(text) : null;
     if (handoffCommand) {
-      const saveBrief = (focus?: string) =>
-        threadHandoffs.save(
-          threadKey,
-          {
-            items:
-              appAtomRegistry.get(
-                environmentThreadDetails.threadAtom({
-                  environmentId: thread.environmentId,
-                  threadId: thread.id,
-                }),
-              )?.projection.visibleTurnItems ?? [],
-            threadId: thread.id,
-            branch: thread.branch,
-            worktreePath: thread.worktreePath,
-            ...(focus ? { focus } : {}),
-          },
-          Date.now(),
-        );
+      const saveBrief = (focus?: string) => saveThreadHandoffBrief(thread, threadKey, focus);
       if (handoffCommand.mode === "save") {
         const saved = saveBrief(handoffCommand.focus);
         clearComposerDraftContent(threadKey);
@@ -1123,6 +1150,14 @@ export function useThreadComposerState(input: {
     return messageId;
   };
 
+  const onStartFreshWithHandoff = () => {
+    if (!selectedThreadShell) return;
+    const threadKey = activeComposerDraftKey(selectedThreadShell);
+    saveThreadHandoffBrief(selectedThreadShell, threadKey);
+    threadHandoffs.setAttached(threadKey, true);
+    setFreshSessionPending(threadKey, true);
+  };
+
   /** Queues `continue` on another provider and leaves the composer draft's text alone. */
   const onContinueOn = async (modelSelection: ModelSelection) => {
     if (!selectedThreadShell) return;
@@ -1233,6 +1268,8 @@ export function useThreadComposerState(input: {
     onSendMessage,
     onSendCommand,
     onContinueOn,
+    longChatTokens: shownLongChatTokens,
+    onStartFreshWithHandoff,
     sideChatUnavailableReason,
   };
 }

@@ -6630,6 +6630,8 @@
   "bddfc683c21e1362": "この内容だけがこのマシンから送信されます。「送信」をタップするまで何も送信されません。",
   "bf19826f81484328": "会話を含める",
   "ddb7e6f8ce99e657": "このマシンでエージェントを実行できる人だけが、送信または拒否できます。",
+  "039f5b3ffce59e87": ["This chat is long (~", ["tokens"], " tokens). Starting fresh costs less per message."],
+  "601af07c589fbe8c": "Start fresh with handoff",
   "47d48991411b7be7": "現在のセッションを維持",
   "c3b53d05717c10dd": "ソース管理",
   "f857fb59247dda45": "このスレッドを別のマシンに移動しますか？",

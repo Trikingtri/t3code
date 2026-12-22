@@ -5689,6 +5689,8 @@
   "bddfc683c21e1362": "只有这些内容会从你的机器发送出去。轻点“发送”前，不会发送任何内容。",
   "bf19826f81484328": "包含对话",
   "ddb7e6f8ce99e657": "只有能在这台机器上运行智能体的人，才能发送或拒绝这份报告。",
+  "039f5b3ffce59e87": ["This chat is long (~", ["tokens"], " tokens). Starting fresh costs less per message."],
+  "601af07c589fbe8c": "Start fresh with handoff",
   "47d48991411b7be7": "保留当前上下文",
   "c3b53d05717c10dd": "版本控制",
   "f857fb59247dda45": "将此会话移动到另一台机器？",

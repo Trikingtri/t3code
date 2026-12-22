@@ -371,6 +371,9 @@ export interface ThreadDetailScreenProps {
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
   readonly onContinueOn: (modelSelection: ModelSelection) => Promise<void>;
+  /** The chat's size once a fresh start would cost less, or null. */
+  readonly longChatTokens: number | null;
+  readonly onStartFreshWithHandoff: () => void;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -2114,7 +2117,11 @@ function ThreadDetailBody(
                       />
                     ))}
                     {freshSessionAvailable ? (
-                      <FreshSessionNotice threadKey={selectedThreadKey} />
+                      <FreshSessionNotice
+                        threadKey={selectedThreadKey}
+                        longChatTokens={props.longChatTokens}
+                        onStartFresh={props.onStartFreshWithHandoff}
+                      />
                     ) : null}
                     {props.canOperateThread ? (
                       <ManagedRuntimeModeNotice

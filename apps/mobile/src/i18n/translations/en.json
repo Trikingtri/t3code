@@ -6138,6 +6138,8 @@
   "bddfc683c21e1362": "This is everything that leaves your machine. Nothing is sent unless you tap Send.",
   "bf19826f81484328": "Include the conversation",
   "ddb7e6f8ce99e657": "Only someone who can run agents on this machine can send or decline it.",
+  "039f5b3ffce59e87": ["This chat is long (~", ["tokens"], " tokens). Starting fresh costs less per message."],
+  "601af07c589fbe8c": "Start fresh with handoff",
   "47d48991411b7be7": "Keep the current session",
   "c3b53d05717c10dd": "Source control",
   "f857fb59247dda45": "Move this thread to another machine?",

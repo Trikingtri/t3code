@@ -15,6 +15,7 @@ export function Notice(props: {
   readonly floating?: boolean;
   readonly onDismiss?: () => void;
   readonly dismissLabel?: string;
+  readonly action?: { readonly label: string; readonly onPress: () => void };
 }) {
   const gt = useGT();
   const danger = props.tone === "danger";
@@ -39,18 +40,30 @@ export function Notice(props: {
           />
         </View>
       ) : null}
-      <AppText
-        selectable
-        textRole="footnote"
-        accessibilityLiveRegion="polite"
-        className={cn(
-          "min-w-0 flex-1",
-          danger ? "text-danger-foreground" : "text-foreground",
-          !props.floating && "font-t3-medium",
-        )}
-      >
-        {props.message}
-      </AppText>
+      <View className="min-w-0 flex-1 gap-1">
+        <AppText
+          selectable
+          textRole="footnote"
+          accessibilityLiveRegion="polite"
+          className={cn(
+            danger ? "text-danger-foreground" : "text-foreground",
+            !props.floating && "font-t3-medium",
+          )}
+        >
+          {props.message}
+        </AppText>
+        {props.action ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={props.action.onPress}
+            className="-mb-3 min-h-11 justify-center self-start active:opacity-60"
+          >
+            <AppText textRole="footnote" className="font-t3-bold text-foreground">
+              {props.action.label}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
       {props.onDismiss ? (
         <Pressable
           accessibilityRole="button"
