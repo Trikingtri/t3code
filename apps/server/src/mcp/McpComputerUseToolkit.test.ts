@@ -393,3 +393,26 @@ it("blocks protected apps and unsafe launch_app paths", () => {
   expect(ComputerUseService.validateLaunchAppName("T3 Code")).toBeDefined();
   expect(ComputerUseService.validateLaunchAppName("1Password")).toBeDefined();
 });
+
+it("keeps password managers out of screenshots that only name another app or area", () => {
+  const vault = {
+    appName: "1Password",
+    title: "Personal",
+    minimized: false,
+    bounds: { x: 500, y: 100, width: 400, height: 300 },
+  };
+  const t3Code = { ...vault, appName: "T3 Code", title: "T3 Code" };
+  const browserVault = { ...vault, appName: "Safari", title: "Bitwarden Web Vault" };
+  const overlapping = { x: 0, y: 0, width: 600, height: 600 };
+  const beside = { x: 0, y: 0, width: 500, height: 600 };
+  const inCapture = ComputerUseService.secretWindowInCapture;
+
+  expect(inCapture([vault], null)?.appName).toBe("1Password");
+  expect(inCapture([vault], overlapping)).toBeDefined();
+  expect(inCapture([browserVault], overlapping)).toBeDefined();
+  expect(inCapture([{ ...vault, bounds: null, minimized: null }], beside)).toBeDefined();
+  expect(inCapture([vault], beside)).toBeUndefined();
+  expect(inCapture([{ ...vault, minimized: true }], null)).toBeUndefined();
+  // Seeing T3 Code is safe; only acting on it is not. It is nearly always open.
+  expect(inCapture([t3Code], null)).toBeUndefined();
+});

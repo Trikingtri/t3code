@@ -69,6 +69,8 @@ const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
 const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
+const HANDOFF_COMMAND_DESCRIPTION = msg("Save a compact handoff summary for this thread");
+const HANDOFF_NEW_COMMAND_DESCRIPTION = msg("Save handoff, /clear, and send a fresh prompt");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -339,6 +341,20 @@ export function useComposerMenuItems({
                 label: "/clear",
                 description: messages(CLEAR_COMMAND_DESCRIPTION),
               },
+              {
+                id: "slash:handoff",
+                type: "slash-command",
+                command: "handoff",
+                label: "/handoff",
+                description: messages(HANDOFF_COMMAND_DESCRIPTION),
+              },
+              {
+                id: "slash:handoff-new",
+                type: "slash-command",
+                command: "handoff-new",
+                label: "/handoff new",
+                description: messages(HANDOFF_NEW_COMMAND_DESCRIPTION),
+              },
             ] as const)
           : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
@@ -371,12 +387,13 @@ export function useComposerMenuItems({
           skill.description ??
           (skill.scope ? gt`${{ scope: skill.scope }} skill` : ""),
       }));
-      // T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live.
+      // T3's `/clear` and `/handoff` replace provider versions, which can't reset T3's live session state.
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
           item.command.name !== "fork" &&
-          (item.command.name !== "clear" || !freshSessionAvailable),
+          (item.command.name !== "clear" || !freshSessionAvailable) &&
+          (item.command.name !== "handoff" || !freshSessionAvailable),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
         [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],

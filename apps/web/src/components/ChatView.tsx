@@ -75,10 +75,19 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import { buildCompactThreadHandoffBrief } from "@t3tools/client-runtime/compact-handoff";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { readFullThreadTurnItems } from "../state/entities";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
-import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
+import {
+  armFreshSession,
+  disarmFreshSession,
+  saveThreadHandoff,
+  useFreshSessionArmed,
+  useFreshSessionHandoff,
+} from "./chat/freshSessionArms";
 import {
   cancelHeldComposerSend,
   countPreparingComposerImages,
@@ -261,7 +270,7 @@ import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/key
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
-import { toastManager } from "./ui/toast";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
@@ -3049,6 +3058,7 @@ export default function ChatView(props: ChatViewProps) {
   const freshSessionAvailable =
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
+  const freshSessionHandoff = useFreshSessionHandoff(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
   const pendingHandoffSelection =
     (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
@@ -3137,6 +3147,27 @@ export default function ChatView(props: ChatViewProps) {
   };
   const toggleKeepFullHistoryStable = useStableCallback(toggleKeepFullHistory);
   const armFreshSessionStable = useStableCallback(() => armFreshSession(routeThreadKey));
+  const saveThreadHandoffStable = useStableCallback(() => {
+    if (!activeThread) return;
+    const items = readFullThreadTurnItems(scopeThreadRef(environmentId, activeThread.id));
+    const built = buildCompactThreadHandoffBrief({
+      items,
+      threadId: activeThread.id,
+      branch: activeThreadBranch,
+      worktreePath: activeThread.worktreePath,
+    });
+    const saved = saveThreadHandoff(routeThreadKey, built);
+    void writeTextToClipboard(saved.markdown);
+    toastManager.add(
+      stackedThreadToast({
+        type: "success",
+        title: messages(msg`Handoff saved (~${{ tokens: saved.estimatedTokens }} tokens)`),
+        description: messages(
+          msg("Copied to clipboard. Run /clear or /handoff new <prompt> to continue fresh."),
+        ),
+      }),
+    );
+  });
   const handleRestoreThreadBranch = () => {
     if (!canWriteSourceControl) return;
     if (gitStatusQuery.data?.hasWorkingTreeChanges) {
@@ -3249,7 +3280,13 @@ export default function ChatView(props: ChatViewProps) {
     // An approval's feedback goes to that approval; the armed session waits for the next message.
     const freshSessionItems =
       freshSessionPending && activePendingApproval === null
-        ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
+        ? [
+            freshSessionBannerItem(
+              () => disarmFreshSession(routeThreadKey),
+              messages,
+              freshSessionHandoff?.estimatedTokens,
+            ),
+          ]
         : [];
     const heldSendItems = composerSendHeld
       ? [
@@ -4565,6 +4602,9 @@ export default function ChatView(props: ChatViewProps) {
                                 onForkLatest={onForkLatest}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
+                                }
+                                onSaveHandoff={
+                                  freshSessionCommandAvailable ? saveThreadHandoffStable : undefined
                                 }
                                 onUsageLimitsCommand={
                                   usageLimitsOffered && usageLimitsKey !== null

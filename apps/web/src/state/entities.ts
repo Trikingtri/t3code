@@ -457,6 +457,13 @@ export function readThreadTurnItems(ref: ScopedThreadRef) {
   );
 }
 
+/** Full loaded timeline including assistant message text, read once on demand without subscribing. */
+export function readFullThreadTurnItems(ref: ScopedThreadRef) {
+  return (
+    appAtomRegistry.get(environmentThreadDetails.threadAtom(ref))?.projection.visibleTurnItems ?? []
+  );
+}
+
 /** An environment's thread shells with `threadId`'s family, which the shell can leave out. */
 export function readEnvironmentThreadsWithFamily(environmentId: EnvironmentId, threadId: ThreadId) {
   return threadFamilies.readWithFamily(appAtomRegistry, environmentId, threadId, () =>

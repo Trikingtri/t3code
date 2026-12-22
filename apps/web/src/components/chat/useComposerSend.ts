@@ -5,10 +5,23 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
+  parseHandoffComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
+import {
+  buildCompactThreadHandoffBrief,
+  formatHandoffPromptForFreshTurn,
+} from "@t3tools/client-runtime/compact-handoff";
+import { readFullThreadTurnItems } from "../../state/entities";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
-import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
+import {
+  armFreshSession,
+  disarmFreshSession,
+  readFreshSessionArm,
+  readFreshSessionHandoff,
+  readThreadHandoff,
+  saveThreadHandoff,
+} from "./freshSessionArms";
 import {
   mergeDirectPreviewAnnotation,
   resolveBackgroundDraftWorkspaceOptions,
@@ -1034,8 +1047,89 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       return;
     }
+    const handoffCommand =
+      freshSessionAvailable && composerHoldsOnlyText ? parseHandoffComposerCommand(trimmed) : null;
+    let handoffPrompt: string | null = null;
+    let handoffTokensForFreshTurn: number | null = null;
+    if (handoffCommand) {
+      const existingHandoff = readThreadHandoff(routeThreadKey);
+      const buildBrief = (focus?: string) => {
+        const items = readFullThreadTurnItems(scopeThreadRef(environmentId, activeThread.id));
+        const built = buildCompactThreadHandoffBrief({
+          items,
+          threadId: activeThread.id,
+          branch: activeThreadBranch,
+          worktreePath: activeThread.worktreePath,
+          ...(focus ? { focus } : {}),
+        });
+        if (built.messageCount === 0 && existingHandoff) {
+          return existingHandoff;
+        }
+        return saveThreadHandoff(routeThreadKey, built);
+      };
+
+      if (handoffCommand.mode === "save") {
+        const saved = buildBrief(handoffCommand.focus);
+        void writeTextToClipboard(saved.markdown);
+        clearComposerDraftContent(composerDraftTarget);
+        if (currentRouteThreadKeyRef.current === routeThreadKey) {
+          promptRef.current = "";
+          composerRef.current?.resetCursorState();
+        }
+        toastManager.add(
+          stackedThreadToast({
+            type: "success",
+            title: m(msg`Handoff saved (~${{ tokens: saved.estimatedTokens }} tokens)`),
+            description: m(
+              msg("Copied to clipboard. Run /clear or /handoff new <prompt> to continue fresh."),
+            ),
+          }),
+        );
+        return;
+      }
+
+      if (handoffCommand.mode === "new" && handoffCommand.prompt.length === 0) {
+        const saved = buildBrief();
+        void writeTextToClipboard(saved.markdown);
+        armFreshSession(routeThreadKey, { includeSavedHandoff: true });
+        clearComposerDraftContent(composerDraftTarget);
+        if (currentRouteThreadKeyRef.current === routeThreadKey) {
+          promptRef.current = "";
+          composerRef.current?.resetCursorState();
+        }
+        toastManager.add(
+          stackedThreadToast({
+            type: "success",
+            title: m(
+              msg`Handoff saved & session cleared (~${{ tokens: saved.estimatedTokens }} tokens)`,
+            ),
+            description: m(msg("Your next message will start fresh with this handoff attached.")),
+          }),
+        );
+        return;
+      }
+
+      const saved =
+        handoffCommand.mode === "resume" && existingHandoff ? existingHandoff : buildBrief();
+      handoffPrompt = formatHandoffPromptForFreshTurn(saved.markdown, handoffCommand.prompt);
+      handoffTokensForFreshTurn = saved.estimatedTokens;
+    }
+    const handoffPromptForFreshTurn = handoffPrompt;
     // Read once: an arm made while this send is in flight belongs to the next message.
     const freshArm = freshSessionAvailable ? readFreshSessionArm(routeThreadKey) : undefined;
+    const armedHandoff =
+      freshArm !== undefined && handoffPromptForFreshTurn === null
+        ? readFreshSessionHandoff(routeThreadKey)
+        : null;
+    const effectiveFreshContext = freshArm !== undefined || handoffPromptForFreshTurn !== null;
+    const withHandoff =
+      handoffPromptForFreshTurn !== null
+        ? () => handoffPromptForFreshTurn
+        : armedHandoff !== null
+          ? (text: string) => formatHandoffPromptForFreshTurn(armedHandoff.markdown, text)
+          : undefined;
+    const effectiveHandoffTokens =
+      handoffTokensForFreshTurn ?? armedHandoff?.estimatedTokens ?? null;
     if (!hasSendableContent) {
       if (expiredTerminalContextCount > 0) {
         const toastCopy = buildExpiredTerminalContextToastCopy(
@@ -1066,6 +1160,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({
       prompt: promptForSend,
+      withHandoff,
       images: composerImages,
       files: composerFiles,
       terminalContexts: composerTerminalContexts,
@@ -1146,7 +1241,7 @@ export function useComposerSend(input: ComposerSendInput) {
       keepFullHistory,
       phase,
       dispatchMode,
-      freshContext: freshArm !== undefined,
+      freshContext: effectiveFreshContext,
     });
     if (missingWorktreeBaseBranch) {
       setThreadError(
@@ -1744,7 +1839,7 @@ export function useComposerSend(input: ComposerSendInput) {
           runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: turnDispatchMode,
-          ...(freshArm === undefined ? {} : { freshContext: true }),
+          ...(effectiveFreshContext ? { freshContext: true } : {}),
           ...(bootstrap ? { bootstrap } : {}),
           createdAt: messageCreatedAt,
         },
@@ -1796,6 +1891,16 @@ export function useComposerSend(input: ComposerSendInput) {
         }
         setKeepFullHistory(routeThreadKey, false);
         if (freshArm !== undefined) disarmFreshSession(routeThreadKey, freshArm);
+        if (effectiveHandoffTokens !== null) {
+          toastManager.add(
+            stackedThreadToast({
+              type: "success",
+              title: m(
+                msg`Started fresh session with handoff (~${{ tokens: effectiveHandoffTokens }} tokens)`,
+              ),
+            }),
+          );
+        }
         clearUsageLimitsFor(routeThreadKey);
         if (turnUsesAttachmentUploads) {
           releaseDraftAttachments(composerAttachmentsSnapshot);

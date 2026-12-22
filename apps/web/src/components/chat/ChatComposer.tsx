@@ -551,6 +551,7 @@ export interface ChatComposerProps {
   onForkLatest?: ForkLatest | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
+  onSaveHandoff?: (() => void) | undefined;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -2701,7 +2702,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "clear" || item.command === "fork") {
+      if (item.command === "clear" || item.command === "fork" || item.command === "handoff") {
         const clearCommand = () => {
           if (
             !composerMountedRef.current ||
@@ -2723,7 +2724,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return applied;
         };
         if (item.command === "fork") void props.onForkLatest?.(clearCommand);
-        else if (clearCommand()) props.onFreshSession?.();
+        else if (item.command === "handoff") {
+          if (clearCommand()) props.onSaveHandoff?.();
+        } else if (clearCommand()) props.onFreshSession?.();
+        return;
+      }
+      if (item.command === "handoff-new") {
+        const applied = applyPromptReplacement(
+          trigger.rangeStart,
+          trigger.rangeEnd,
+          "/handoff new ",
+          { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
+        );
+        if (applied) setComposerHighlightedItemId(null);
         return;
       }
       if (item.command === "side" || item.command === "btw") {

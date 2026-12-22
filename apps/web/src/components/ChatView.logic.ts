@@ -1451,6 +1451,8 @@ export function makeModelDisabledReason(
 /** What the composer held when the user pressed send, after a direct annotation merged in. */
 export interface ComposerSendContents {
   readonly prompt: string;
+  /** Puts a saved handoff around the sent text; a failed send restores the draft without it. */
+  readonly withHandoff?: ((text: string) => string) | undefined;
   readonly images: ReadonlyArray<ComposerImageAttachment>;
   readonly files: ReadonlyArray<ComposerFileAttachment>;
   readonly terminalContexts: ReadonlyArray<TerminalContextDraft>;
@@ -1472,7 +1474,7 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
   const images = [...contents.images];
   const files = [...contents.files];
   const terminalContexts = [...contents.sendableTerminalContexts];
-  const messageText = trimMessageText(
+  const typedText = trimMessageText(
     contents.terminalContexts
       .filter((context) => !terminalContexts.includes(context))
       .reduce(
@@ -1491,11 +1493,11 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
     threadContexts: [...contents.threadContexts],
     environmentContexts: [...contents.environmentContexts],
     replyTo: contents.replyTo,
-    messageText,
+    messageText: contents.withHandoff ? contents.withHandoff(typedText) : typedText,
     /** What a failed send puts back in the composer: the reply returns above it, not in the text. */
     draftText: contents.replyTo
-      ? removeInlineContextReference(messageText, contents.replyTo.contextId).prompt.trimStart()
-      : messageText,
+      ? removeInlineContextReference(typedText, contents.replyTo.contextId).prompt.trimStart()
+      : typedText,
   };
 }
 

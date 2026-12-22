@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   detectComposerTrigger,
+  parseHandoffComposerCommand,
   parseSideChatCommand,
   serializeComposerFileLink,
 } from "./composerTrigger.ts";
@@ -246,5 +247,34 @@ describe("parseSideChatCommand", () => {
     expect(parseSideChatCommand("/btw \n\n  retries: 3\n  timeout: 30")).toEqual({
       prompt: "  retries: 3\n  timeout: 30",
     });
+  });
+});
+
+describe("parseHandoffComposerCommand", () => {
+  it("parses save, new, and resume modes", () => {
+    expect(parseHandoffComposerCommand("/handoff")).toEqual({ mode: "save", focus: "" });
+    expect(parseHandoffComposerCommand("/handoff save")).toEqual({ mode: "save", focus: "" });
+    expect(parseHandoffComposerCommand("/handoff focus on auth")).toEqual({
+      mode: "save",
+      focus: "focus on auth",
+    });
+    expect(parseHandoffComposerCommand("/handoff new")).toEqual({ mode: "new", prompt: "" });
+    expect(parseHandoffComposerCommand("  /HANDOFF NEW fix the sidebar layout  ")).toEqual({
+      mode: "new",
+      prompt: "fix the sidebar layout",
+    });
+    expect(parseHandoffComposerCommand("/handoff resume")).toEqual({
+      mode: "resume",
+      prompt: "",
+    });
+    expect(parseHandoffComposerCommand("/handoff resume run the checks")).toEqual({
+      mode: "resume",
+      prompt: "run the checks",
+    });
+  });
+
+  it("ignores non-matching commands", () => {
+    expect(parseHandoffComposerCommand("/handoffs")).toBeNull();
+    expect(parseHandoffComposerCommand("please /handoff new later")).toBeNull();
   });
 });

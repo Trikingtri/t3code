@@ -105,7 +105,12 @@ import {
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  parseHandoffComposerCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
+import { formatHandoffPromptForFreshTurn } from "@t3tools/client-runtime/compact-handoff";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,
@@ -118,6 +123,7 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
 import { mobilePreferencesAtom } from "./preferences";
+import { threadHandoffs } from "./thread-handoffs";
 import { environmentThreadDetails } from "./threads";
 import {
   endQueuedRunEdit,
@@ -315,6 +321,11 @@ export function useThreadComposerState(input: {
       messages: selectedThreadMessages,
     });
   }, [hasAcknowledgedForThread, selectedThreadKey, selectedThreadSequence, selectedThreadMessages]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts reading saved handoffs from native storage before a send needs one
+  useEffect(() => {
+    void threadHandoffs.load();
+  }, []);
 
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const followUpBehavior = AsyncResult.isSuccess(preferencesResult)
@@ -805,17 +816,66 @@ export function useThreadComposerState(input: {
       return null;
     }
     // A redirect's text answers its approval, so /clear there is that text, not the command.
-    if (
+    const canRunFreshCommands =
       beforeDispatch === undefined &&
       selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.freshContext === true &&
       thread.latestRun != null &&
       attachments.length === 0 &&
-      draft.context === undefined &&
-      isClearComposerCommand(text)
-    ) {
+      draft.context === undefined;
+    if (canRunFreshCommands && isClearComposerCommand(text)) {
+      threadHandoffs.setAttached(threadKey, false);
       setFreshSessionPending(threadKey, true);
       clearComposerDraftContent(threadKey);
       return null;
+    }
+    let outgoingText = text;
+    let forceFreshContext = false;
+    const handoffCommand = canRunFreshCommands ? parseHandoffComposerCommand(text) : null;
+    if (handoffCommand) {
+      const saveBrief = (focus?: string) =>
+        threadHandoffs.save(
+          threadKey,
+          {
+            items:
+              appAtomRegistry.get(
+                environmentThreadDetails.threadAtom({
+                  environmentId: thread.environmentId,
+                  threadId: thread.id,
+                }),
+              )?.projection.visibleTurnItems ?? [],
+            threadId: thread.id,
+            branch: thread.branch,
+            worktreePath: thread.worktreePath,
+            ...(focus ? { focus } : {}),
+          },
+          Date.now(),
+        );
+      if (handoffCommand.mode === "save") {
+        const saved = saveBrief(handoffCommand.focus);
+        clearComposerDraftContent(threadKey);
+        Dialog.alert(
+          resolve(msg`Handoff saved (~${{ tokens: saved.estimatedTokens }} tokens)`),
+          resolve(msg("Run /clear or /handoff new <prompt> to continue fresh.")),
+        );
+        return null;
+      }
+      if (handoffCommand.mode === "new" && handoffCommand.prompt.length === 0) {
+        const saved = saveBrief();
+        threadHandoffs.setAttached(threadKey, true);
+        setFreshSessionPending(threadKey, true);
+        clearComposerDraftContent(threadKey);
+        Dialog.alert(
+          resolve(
+            msg`Handoff saved & session cleared (~${{ tokens: saved.estimatedTokens }} tokens)`,
+          ),
+          resolve(msg("Your next message will start fresh with this handoff attached.")),
+        );
+        return null;
+      }
+      const saved =
+        (handoffCommand.mode === "resume" ? threadHandoffs.read(threadKey) : null) ?? saveBrief();
+      outgoingText = formatHandoffPromptForFreshTurn(saved.markdown, handoffCommand.prompt);
+      forceFreshContext = true;
     }
 
     if (modelUnavailable) {
@@ -915,7 +975,13 @@ export function useThreadComposerState(input: {
         : followUpAction;
 
     // A redirect belongs to the approval it answers; the armed session waits for the next message.
-    const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);
+    const freshPending = beforeDispatch === undefined && isFreshSessionPending(threadKey);
+    const freshContext = forceFreshContext || freshPending;
+    const attachedHandoff =
+      !forceFreshContext && freshPending ? threadHandoffs.readAttached(threadKey) : null;
+    if (attachedHandoff) {
+      outgoingText = formatHandoffPromptForFreshTurn(attachedHandoff.markdown, outgoingText);
+    }
     const metadata = makeQueuedMessageMetadata();
     // A fresh session drops the context a compaction would summarize. Only a send the notice
     // announced compacts, since the notice's minute clock can trail the exact deadline.
@@ -933,7 +999,7 @@ export function useThreadComposerState(input: {
       threadId: selectedThreadShell.id,
       messageId,
       commandId: CommandId.make(metadata.commandId),
-      text,
+      text: outgoingText,
       attachments,
       context: draft.context,
       modelSelection,
@@ -948,7 +1014,10 @@ export function useThreadComposerState(input: {
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    if (freshContext) setFreshSessionPending(threadKey, false);
+    if (freshContext) {
+      setFreshSessionPending(threadKey, false);
+      threadHandoffs.setAttached(threadKey, false);
+    }
     enqueuePromise.then(
       () => {
         setKeepFullHistory(threadKey, false);
@@ -963,6 +1032,7 @@ export function useThreadComposerState(input: {
         });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
         if (freshContext) setFreshSessionPending(threadKey, true);
+        if (attachedHandoff) threadHandoffs.setAttached(threadKey, true);
         setThreadComposerError(
           threadKey,
           errorDisplayMessage(error, resolve) ?? resolve(msg("Failed to save the queued message.")),

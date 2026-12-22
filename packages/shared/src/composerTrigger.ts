@@ -250,6 +250,32 @@ export function isForkComposerCommand(text: string): boolean {
   return text.trim().toLowerCase() === "/fork";
 }
 
+export type HandoffComposerCommand =
+  | { readonly mode: "save"; readonly focus: string }
+  | { readonly mode: "new"; readonly prompt: string }
+  | { readonly mode: "resume"; readonly prompt: string };
+
+/**
+ * `/handoff [focus]` saves a compact handoff brief;
+ * `/handoff new [prompt]` saves a handoff, clears context, and sends `[prompt]` in a fresh session;
+ * `/handoff resume [prompt]` resumes from the saved handoff in a fresh session.
+ */
+export function parseHandoffComposerCommand(text: string): HandoffComposerCommand | null {
+  const match = /^\/handoff(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());
+  if (!match) return null;
+  const rest = trimMessageText(match[1] ?? "");
+  const newMatch = /^new(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(rest);
+  if (newMatch) {
+    return { mode: "new", prompt: trimMessageText(newMatch[1] ?? "") };
+  }
+  const resumeMatch = /^resume(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(rest);
+  if (resumeMatch) {
+    return { mode: "resume", prompt: trimMessageText(resumeMatch[1] ?? "") };
+  }
+  const saveMatch = /^save(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(rest);
+  return { mode: "save", focus: trimMessageText(saveMatch ? (saveMatch[1] ?? "") : rest) };
+}
+
 /**
  * `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. A `/btw` repeated on the
  * same line counts once: Claude Code refuses a prompt that opens with `/btw` without calling the

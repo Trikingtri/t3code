@@ -122,7 +122,15 @@ type CommandItem =
       readonly id: string;
       /** T3's own commands, which the composer runs rather than sends. */
       readonly type: "command";
-      readonly command: "side" | "btw" | "clear" | "fork" | "usage" | "secret";
+      readonly command:
+        | "side"
+        | "btw"
+        | "clear"
+        | "handoff"
+        | "handoff-new"
+        | "fork"
+        | "usage"
+        | "secret";
       readonly label: string;
       readonly description: string;
     }
@@ -297,15 +305,16 @@ function slashItems(input: {
   const skills = input.provider ? resolveProviderSkillsForCwd(input.provider, input.cwd) : [];
   const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
   const local = (
-    command: "side" | "btw" | "clear" | "fork" | "usage" | "secret",
+    command: "side" | "btw" | "clear" | "handoff" | "handoff-new" | "fork" | "usage" | "secret",
     description: string,
+    label = `/${command}`,
   ) => {
-    if (command.includes(query)) {
+    if (command.includes(query) || label.slice(1).includes(query)) {
       items.push({
         id: `cmd:${command}`,
         type: "command",
         command,
-        label: `/${command}`,
+        label,
         description,
       });
     }
@@ -322,6 +331,12 @@ function slashItems(input: {
   }
   if (input.atPromptStart && input.local.offersFreshSession) {
     local("clear", resolve(msg("Start a fresh session")));
+    local("handoff", resolve(msg("Save a compact handoff summary for this thread")));
+    local(
+      "handoff-new",
+      resolve(msg("Save handoff, /clear, and send a fresh prompt")),
+      "/handoff new",
+    );
   }
   if (input.atPromptStart && input.provider) {
     const commands = getProviderSlashCommandsForSlashMenu(
@@ -334,6 +349,7 @@ function slashItems(input: {
       if (!name.includes(query) && !name.normalize("NFC").includes(nfcQuery)) continue;
       if (name === "fork") continue;
       if (command.name === "clear" && input.local.offersFreshSession) continue;
+      if (command.name === "handoff" && input.local.offersFreshSession) continue;
       // Opens the Usage tab; sent as text, the provider would not know it.
       if (command.name === USAGE_LIMITS_COMMAND.name) {
         if (input.local.offersUsageLimits) local("usage", command.description ?? "");
@@ -473,7 +489,10 @@ function modelItems(
 function replacementFor(item: CommandItem): string {
   switch (item.type) {
     case "command":
-      return item.command === "side" || item.command === "btw" ? `/${item.command} ` : "";
+      if (item.command === "handoff-new") return "/handoff new ";
+      return item.command === "side" || item.command === "btw" || item.command === "handoff"
+        ? `/${item.command} `
+        : "";
     case "thread":
     case "environment":
     case "pull-request":

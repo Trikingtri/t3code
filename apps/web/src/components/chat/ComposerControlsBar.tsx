@@ -272,6 +272,10 @@ export function ComposerControlsBar(props: {
       {composerModelPicker}
       <ComposerModelLimitsCircle
         selectedProvider={selectedProvider}
+        selectedModel={selectedModel}
+        selectedModelLabel={
+          selectedProviderModels.find((entry) => entry.slug === selectedModel)?.name
+        }
         compact={composerControlsCollapsed}
       />
 

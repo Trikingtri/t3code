@@ -1001,6 +1001,15 @@ describe("snapshotComposerSend", () => {
     expect(snapshotComposerSend(contents(`\n  \n${fragment}\n\n`)).messageText).toBe(fragment);
     expect(snapshotComposerSend(contents("  one line  ")).messageText).toBe("one line");
   });
+
+  it("sends a handoff around the message but restores only what was typed", () => {
+    const snapshot = snapshotComposerSend({
+      ...contents("/handoff new Fix the tests"),
+      withHandoff: () => "<handoff_context>brief</handoff_context>\n\nFix the tests",
+    });
+    expect(snapshot.messageText).toContain("<handoff_context>");
+    expect(snapshot.draftText).toBe("/handoff new Fix the tests");
+  });
 });
 
 describe("resolveProactiveSubagentsOfferRevision", () => {

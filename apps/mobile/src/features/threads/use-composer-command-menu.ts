@@ -209,11 +209,30 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
+  if (input.offersFreshSession && "handoff".includes(query)) {
+    items.push(
+      {
+        id: "cmd:handoff",
+        type: "slash-command",
+        command: "handoff",
+        label: "/handoff",
+        description: resolve(msg("Save a compact handoff summary for this thread")),
+      },
+      {
+        id: "cmd:handoff-new",
+        type: "slash-command",
+        command: "handoff-new",
+        label: "/handoff new",
+        description: resolve(msg("Save handoff, /clear, and send a fresh prompt")),
+      },
+    );
+  }
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
     const name = command.name.toLowerCase();
     if (!name.includes(query) && !name.normalize("NFC").includes(nfcQuery)) continue;
     if (name === "fork") continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
+    if (command.name === "handoff" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
       continue;
@@ -873,6 +892,16 @@ export function useComposerCommandMenu({
     if (item.type === "slash-command" && item.command === "clear" && onFreshSession) {
       clearTrigger();
       onFreshSession();
+      return;
+    }
+    if (
+      item.type === "slash-command" &&
+      (item.command === "handoff" || item.command === "handoff-new")
+    ) {
+      const replacement = item.command === "handoff-new" ? "/handoff new " : "/handoff ";
+      const replaced = replaceTextRange(text, active.rangeStart, active.rangeEnd, replacement);
+      setSelection({ start: replaced.cursor, end: replaced.cursor });
+      onChangeDraftMessage(replaced.text);
       return;
     }
     if (

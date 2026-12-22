@@ -1,6 +1,7 @@
 import {
   isClearComposerCommand,
   isForkComposerCommand,
+  parseHandoffComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
@@ -80,10 +81,16 @@ export function composerRunsDraftLocally(input: {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
   if (!input.holdsOnlyText) return false;
   const commandText = input.commandText ?? input.text;
+  const handoffCommand = input.freshSession ? parseHandoffComposerCommand(commandText) : null;
+  const localHandoffCommand =
+    handoffCommand !== null &&
+    (handoffCommand.mode === "save" ||
+      (handoffCommand.mode === "new" && handoffCommand.prompt.length === 0));
   return (
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
     (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.fork && isForkComposerCommand(commandText)) ||
-    (input.freshSession && isClearComposerCommand(commandText))
+    (input.freshSession && isClearComposerCommand(commandText)) ||
+    localHandoffCommand
   );
 }

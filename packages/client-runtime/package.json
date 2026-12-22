@@ -124,6 +124,10 @@
       "types": "./src/handoff.ts",
       "default": "./src/handoff.ts"
     },
+    "./compact-handoff": {
+      "types": "./src/compactHandoff.ts",
+      "default": "./src/compactHandoff.ts"
+    },
     "./device/stream": {
       "types": "./src/device/stream.ts",
       "default": "./src/device/stream.ts"

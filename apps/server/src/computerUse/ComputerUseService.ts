@@ -29,12 +29,15 @@ const DEFAULT_TREE_MAX_DEPTH = 4;
 const MAX_TREE_CHARS = 16_000;
 const DEFAULT_ACT_TIMEOUT_MS = 3_000;
 const GUARD_TIMEOUT_MS = 500;
+const CAPTURE_TIMEOUT_MS = 15_000;
 
-const PROTECTED_APP_RULES: ReadonlyArray<{ readonly pattern: RegExp; readonly reason: string }> = [
-  {
-    pattern: /(?:com\.t3tools\.t3code|\bt3[\s-]?code\b|\bapp\.t3\.codes\b)/i,
-    reason: "T3 Code cannot inspect or control its own window (prevents self-approval loops).",
-  },
+interface ProtectedAppRule {
+  readonly pattern: RegExp;
+  readonly reason: string;
+}
+
+/** Windows whose pixels are secret, so they stay out of every screenshot. */
+const SECRET_APP_RULES: ReadonlyArray<ProtectedAppRule> = [
   {
     pattern:
       /(?:1password|onepassword|bitwarden|keychain\s*access|com\.apple\.keychainaccess|securityagent|keepass|dashlane|lastpass|proton\s*pass|gnome-keyring|kwallet|seahorse)/i,
@@ -47,16 +50,55 @@ const PROTECTED_APP_RULES: ReadonlyArray<{ readonly pattern: RegExp; readonly re
   },
 ];
 
-export function protectedTargetReason(
+const PROTECTED_APP_RULES: ReadonlyArray<ProtectedAppRule> = [
+  {
+    pattern: /(?:com\.t3tools\.t3code|\bt3[\s-]?code\b|\bapp\.t3\.codes\b)/i,
+    reason: "T3 Code cannot inspect or control its own window (prevents self-approval loops).",
+  },
+  ...SECRET_APP_RULES,
+];
+
+function matchingRuleReason(
+  rules: ReadonlyArray<ProtectedAppRule>,
   appName?: string | null,
   windowTitle?: string | null,
 ): string | undefined {
-  for (const rule of PROTECTED_APP_RULES) {
+  for (const rule of rules) {
     if (
       (appName && rule.pattern.test(appName)) ||
       (windowTitle && rule.pattern.test(windowTitle))
     ) {
       return rule.reason;
+    }
+  }
+  return undefined;
+}
+
+export function protectedTargetReason(
+  appName?: string | null,
+  windowTitle?: string | null,
+): string | undefined {
+  return matchingRuleReason(PROTECTED_APP_RULES, appName, windowTitle);
+}
+
+/**
+ * The secret window a capture would include, or undefined. `capture` null is the whole desktop.
+ * Stacking order is unknown, so a covered window counts, as does one that reports no bounds.
+ */
+export function secretWindowInCapture(
+  windows: ReadonlyArray<{
+    readonly appName: string;
+    readonly title: string | null;
+    readonly minimized: boolean | null;
+    readonly bounds: ScreenRect | null;
+  }>,
+  capture: ScreenRect | null,
+): { readonly appName: string; readonly reason: string } | undefined {
+  for (const { appName, title, minimized, bounds } of windows) {
+    const reason = matchingRuleReason(SECRET_APP_RULES, appName, title);
+    if (reason === undefined || minimized === true) continue;
+    if (capture === null || bounds === null || rectsOverlap(bounds, capture)) {
+      return { appName, reason };
     }
   }
   return undefined;
@@ -95,16 +137,18 @@ function assertNotProtectedTarget(
   return Effect.void;
 }
 
-function pointInBounds(
-  x: number,
-  y: number,
-  bounds: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  },
-): boolean {
+interface ScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function rectsOverlap(a: ScreenRect, b: ScreenRect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function pointInBounds(x: number, y: number, bounds: ScreenRect): boolean {
   return (
     x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height
   );
@@ -346,6 +390,49 @@ const make = Effect.gen(function* () {
     };
   });
 
+  /** Fails when a password manager or security prompt is in view, or when that is unknown. */
+  const assertNoSecretWindowInCapture = Effect.fn(
+    "ComputerUseService.assertNoSecretWindowInCapture",
+  )(function* (
+    xa11y: Xa11yModule,
+    capture: ScreenRect | null,
+  ): Effect.fn.Return<void, ComputerUseError> {
+    const apps = yield* Effect.tryPromise({
+      try: () => xa11y.App.list(),
+      catch: (cause) => mapXa11yError("snapshot.apps", cause),
+    });
+    const windows = yield* Effect.forEach(
+      apps,
+      (app) =>
+        Effect.tryPromise({
+          try: () => app.windows(),
+          catch: (cause) => mapXa11yError("snapshot.windows", cause),
+        }).pipe(
+          Effect.map((elements) =>
+            elements.map((win) => ({
+              appName: app.name,
+              title: win.name,
+              minimized: win.minimized,
+              bounds: win.bounds,
+            })),
+          ),
+          // An unreadable app still counts as one window, which only a secret app's name blocks.
+          Effect.orElseSucceed(() => [
+            { appName: app.name, title: null, minimized: null, bounds: null },
+          ]),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const secret = secretWindowInCapture(windows.flat(), capture);
+    if (secret !== undefined) {
+      return yield* new ComputerUseError({
+        reason: "permission_denied",
+        operation: "snapshot",
+        detail: `${secret.reason} The captured area includes a window from ${secret.appName}; ask the user to close or minimize it.`,
+      });
+    }
+  });
+
   const snapshot = Effect.fn("ComputerUseService.snapshot")(function* (
     input: ComputerUseSnapshotInput = {},
   ): Effect.fn.Return<ComputerUseSnapshotResult, ComputerUseError> {
@@ -368,7 +455,20 @@ const make = Effect.gen(function* () {
 
     if (targetApp) {
       yield* assertNotProtectedTarget("snapshot", targetApp.name);
-    } else {
+    }
+
+    let captureElement: Xa11yElement | undefined;
+    if (hasAppTarget && targetApp && !input.region) {
+      const windows = yield* Effect.tryPromise({
+        try: () => targetApp.windows(),
+        catch: (cause) => mapXa11yError("snapshot.windows", cause),
+      }).pipe(Effect.orElseSucceed((): ReadonlyArray<Xa11yElement> => []));
+      captureElement = pickPrimaryWindow(windows);
+      yield* assertNotProtectedTarget("snapshot", targetApp.name, captureElement?.name);
+    }
+
+    // A region, or an app without a window, captures whatever is on screen there.
+    if (!captureElement) {
       const foreground = yield* Effect.tryPromise({
         try: () => xa11y.App.foreground({ timeout: GUARD_TIMEOUT_MS }),
         catch: (cause) => mapXa11yError("snapshot.foreground", cause),
@@ -386,15 +486,7 @@ const make = Effect.gen(function* () {
       }
     }
 
-    let captureElement: Xa11yElement | undefined;
-    if (hasAppTarget && targetApp && !input.region) {
-      const windows = yield* Effect.tryPromise({
-        try: () => targetApp.windows(),
-        catch: (cause) => mapXa11yError("snapshot.windows", cause),
-      }).pipe(Effect.orElseSucceed((): ReadonlyArray<Xa11yElement> => []));
-      captureElement = pickPrimaryWindow(windows);
-      yield* assertNotProtectedTarget("snapshot", targetApp.name, captureElement?.name);
-    }
+    yield* assertNoSecretWindowInCapture(xa11y, input.region ?? captureElement?.bounds ?? null);
 
     const annotateLocators =
       targetApp && input.annotate && input.annotate.length > 0
@@ -412,7 +504,21 @@ const make = Effect.gen(function* () {
           ...(annotateLocators ? { annotate: annotateLocators } : {}),
         }),
       catch: (cause) => mapXa11yError("snapshot.capture", cause),
-    });
+    }).pipe(
+      // The native capture can hang without an error, which would leave the agent waiting forever.
+      Effect.timeoutOrElse({
+        duration: CAPTURE_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(
+            new ComputerUseError({
+              reason: "operation_failed",
+              operation: "snapshot.capture",
+              detail:
+                "The screen capture did not finish. Ask the user to check that T3 Code has Screen Recording permission.",
+            }),
+          ),
+      }),
+    );
 
     const maxWidth = input.maxWidth ?? DEFAULT_SNAPSHOT_MAX_WIDTH;
     const scale = rawShot.scale > 0 ? rawShot.scale : 1;

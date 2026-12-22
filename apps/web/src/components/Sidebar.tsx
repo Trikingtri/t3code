@@ -4518,7 +4518,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+      <SidebarChromeFooter
+        isElectron={isElectron}
+        activeThread={newThreadContext.activeThread ?? null}
+        workingCount={workingThreads.length}
+        needsAttentionCount={
+          activeThreads.filter(
+            (thread) =>
+              thread.hasPendingApprovals ||
+              thread.hasPendingUserInput ||
+              thread.hasActionableProposedPlan,
+          ).length
+        }
+      />
     </SidebarFolderDrop>
   );
 }

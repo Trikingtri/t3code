@@ -50,12 +50,14 @@ import {
   resolveComposerChipRange,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
+import { formatHandoffPromptForFreshTurn } from "@t3tools/client-runtime/compact-handoff";
 import {
   type ComposerTrigger,
   detectComposerTrigger,
   isClearComposerCommand,
   isForkComposerCommand,
   isTriggerAtPromptStart,
+  parseHandoffComposerCommand,
   parseSideChatCommand,
   replaceTextRange,
 } from "@t3tools/shared/composerTrigger";
@@ -148,7 +150,8 @@ import {
   useQueuedRunEditSaving,
 } from "../../state/threadRun.ts";
 import { pendingReviewCommentsAtom, takeReviewComments } from "../../state/reviewComments.ts";
-import { sendMessage } from "../../state/threads.ts";
+import { threadHandoffs } from "../../state/threadHandoffs.ts";
+import { environmentThreadDetails, sendMessage } from "../../state/threads.ts";
 import {
   ComposerEditor,
   type ComposerEditorHandle,
@@ -728,6 +731,10 @@ export const Composer = memo(function Composer(props: {
   useLayoutEffect(() => {
     latestChipsFor.current = chipsFor;
   });
+  // Saved handoffs are read before a send needs one.
+  useEffect(() => {
+    void threadHandoffs.load();
+  }, []);
   // The native editor holds chips drawn from labels and colors that can load after its text.
   useEffect(() => {
     const text = draftRef.current;
@@ -1238,16 +1245,56 @@ export const Composer = memo(function Composer(props: {
         return;
       }
     }
-    if (
-      threadCommand &&
-      local.offersFreshSession &&
-      sending.length === 0 &&
-      records.length === 0 &&
-      isClearComposerCommand(text)
-    ) {
+    const canRunFreshCommands =
+      threadCommand && local.offersFreshSession && sending.length === 0 && records.length === 0;
+    if (canRunFreshCommands && isClearComposerCommand(text)) {
+      threadHandoffs.setAttached(composerKey, false);
       setFreshSessionPending(composerKey, true);
       clearDraft();
       return;
+    }
+    let outgoingText = text;
+    let forceFreshContext = false;
+    const handoffCommand = canRunFreshCommands ? parseHandoffComposerCommand(text) : null;
+    if (handoffCommand) {
+      const saveBrief = (focus?: string) => {
+        const detail = appAtomRegistry.get(environmentThreadDetails.threadAtom(props.threadRef));
+        return threadHandoffs.save(
+          composerKey,
+          {
+            items: detail?.projection.visibleTurnItems ?? [],
+            threadId: props.threadRef.threadId,
+            branch: detail?.projection.thread.branch ?? null,
+            worktreePath: detail?.projection.thread.worktreePath ?? null,
+            ...(focus ? { focus } : {}),
+          },
+          Date.now(),
+        );
+      };
+      if (handoffCommand.mode === "save") {
+        const saved = saveBrief(handoffCommand.focus);
+        clearDraft();
+        void showAlert(
+          m(msg`Handoff saved (~${{ tokens: saved.estimatedTokens }} tokens)`),
+          m(msg("Run /clear or /handoff new <prompt> to continue fresh.")),
+        );
+        return;
+      }
+      if (handoffCommand.mode === "new" && handoffCommand.prompt.length === 0) {
+        const saved = saveBrief();
+        threadHandoffs.setAttached(composerKey, true);
+        setFreshSessionPending(composerKey, true);
+        clearDraft();
+        void showAlert(
+          m(msg`Handoff saved & session cleared (~${{ tokens: saved.estimatedTokens }} tokens)`),
+          m(msg("Your next message will start fresh with this handoff attached.")),
+        );
+        return;
+      }
+      const saved =
+        (handoffCommand.mode === "resume" ? threadHandoffs.read(composerKey) : null) ?? saveBrief();
+      outgoingText = formatHandoffPromptForFreshTurn(saved.markdown, handoffCommand.prompt);
+      forceFreshContext = true;
     }
     const feedbackCommand =
       threadCommand && local.codexFeedback && sending.length === 0
@@ -1365,9 +1412,16 @@ export const Composer = memo(function Composer(props: {
       }
     }
     // Review comments ride on a send to the thread, after its text, like apps/mobile's draft chips.
+    const armedFresh = freshSession && local.offersFreshSession && approvals.length === 0;
+    const freshContext = forceFreshContext || armedFresh;
+    const attachedHandoff =
+      !forceFreshContext && armedFresh ? threadHandoffs.readAttached(composerKey) : null;
+    const textForSend = attachedHandoff
+      ? formatHandoffPromptForFreshTurn(attachedHandoff.markdown, outgoingText)
+      : outgoingText;
     const reviewComments = takeReviewComments(
       props.threadRef,
-      text,
+      textForSend,
       sendingReviewCommentIds,
       records.length,
     );
@@ -1377,7 +1431,6 @@ export const Composer = memo(function Composer(props: {
       return;
     }
     // A redirect belongs to the approval it answers; the armed session waits for the next message.
-    const freshContext = freshSession && local.offersFreshSession && approvals.length === 0;
     // A fresh session drops what a compaction would summarize; a picked follow-up mode sends as is.
     const compactFirst =
       !freshContext &&
@@ -1406,7 +1459,10 @@ export const Composer = memo(function Composer(props: {
       setSentOverSuggestion(composerKey, null);
     } else {
       reviewComments.commit();
-      if (freshContext) setFreshSessionPending(composerKey, false);
+      if (freshContext) {
+        setFreshSessionPending(composerKey, false);
+        threadHandoffs.setAttached(composerKey, false);
+      }
       setKeepFullHistory(composerKey, false);
       armLiveActivityForThread(
         props.threadRef,
