@@ -210,6 +210,26 @@ describe("compactHandoff", () => {
     expect(markdown).toContain("Follow your own AGENTS.md or CLAUDE.md.");
   });
 
+  it("reports the last real reply, not the one Claude writes about its limit", () => {
+    const limited = [
+      user("Build the import screen."),
+      { type: "assistant_message", text: "The parser is done. Next is the table." },
+      { type: "system_notice", usageLimit: { resetAt: "2026-12-21T05:00:00.000Z" } },
+      { type: "assistant_message", text: "You've hit your 5-hour limit" },
+    ];
+    const brief = (entries: ReadonlyArray<Record<string, unknown>>) =>
+      buildCompactThreadHandoffBrief({ items: thread(entries), threadId: "thread-1" }).markdown;
+
+    const failed = brief([...limited, { type: "error", failure: { class: "usage_limit" } }]);
+    expect(failed).toContain("Where it stands (last reply):\nThe parser is done.");
+    expect(failed).not.toContain("5-hour limit");
+
+    // A turn that carried on after its limit cleared ends with a reply worth keeping.
+    expect(brief([...limited, { type: "assistant_message", text: "The table works." }])).toContain(
+      "Where it stands (last reply):\nThe table works.",
+    );
+  });
+
   it("carries the goal and newest request through two server hand-offs", () => {
     const first = thread([
       user("Old task"),

@@ -148,6 +148,30 @@ function itemsSinceUserClear(
   return start === -1 ? items : items.slice(start);
 }
 
+/**
+ * Claude reports a limit as a reply of its own ("You've hit your 5-hour limit"), between the limit
+ * notice and the error that ends the run. It says nothing about where the work stands.
+ */
+function limitReplies(items: CompactThreadHandoffInput["items"]): ReadonlySet<string> {
+  const replies = new Set<string>();
+  let limitedRunId: string | null = null;
+  let latest: string | undefined;
+  for (const { item } of items) {
+    if (item.type === "system_notice" && item.usageLimit !== undefined) {
+      limitedRunId = item.runId;
+      latest = undefined;
+    } else if (item.runId === null || item.runId !== limitedRunId) {
+      continue;
+    } else if (item.type === "assistant_message") {
+      latest = item.id;
+    } else if (item.type === "error" && item.failure.class === "usage_limit") {
+      if (latest !== undefined) replies.add(latest);
+      limitedRunId = null;
+    }
+  }
+  return replies;
+}
+
 /** Commands cut off mid-way settle as interrupted or cancelled, or never settle at all. */
 function commandOutcome(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "command_execution" }>,
@@ -198,13 +222,16 @@ export function buildCompactThreadHandoffBrief(
   >();
   let latestTodos: ReadonlyArray<{ readonly text: string; readonly status: string }> = [];
 
-  for (const { item } of itemsSinceUserClear(input.items)) {
+  const items = itemsSinceUserClear(input.items);
+  const skippedReplies = limitReplies(items);
+  for (const { item } of items) {
     if (item.type === "user_message") {
       const request = userRequestText(item);
       if (request !== undefined) requests.push(request);
       continue;
     }
     if (item.type === "assistant_message") {
+      if (skippedReplies.has(item.id)) continue;
       const cleaned = collapseWhitespace(item.text);
       if (cleaned.length > 0) assistantTexts.push(cleaned);
       continue;
