@@ -1,8 +1,8 @@
 import {
-  parseGoalCommand,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+  parseGoalCommand,
+} from "@t3tools/contracts/orchestrationV2";
 
 export interface CompactThreadHandoffInput {
   /** The whole thread, not only what follows the last fresh start: the goal can predate it. */

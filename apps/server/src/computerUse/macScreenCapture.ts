@@ -1,10 +1,11 @@
-import { ComputerUseError, ComputerUseRect } from "@t3tools/contracts";
+import { ComputerUseError, ComputerUseRect } from "@t3tools/contracts/computerUse";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const CaptureRequest = Schema.Struct({
   /** In whole points: screencapture rounds outwards, past the area the caller checked. */

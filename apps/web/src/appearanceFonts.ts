@@ -9,7 +9,7 @@ import {
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
   type ResponseFontStyle,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 export const DEFAULT_SANS_FONT_STACK =
   '"Anthropic Sans", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ProviderDriverKind, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import {
   collectLimitAccounts,

@@ -1,10 +1,7 @@
-import {
-  PROVIDER_DISPLAY_NAMES,
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveHelperRouting } from "./helperRouting.ts";
 import { scheduledTaskDefaultModel, type ScheduledTaskModelSource } from "./scheduledTaskModel.ts";
 

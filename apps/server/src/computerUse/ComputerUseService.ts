@@ -1,9 +1,8 @@
 import {
-  ComputerUseError,
-  isComputerUseError,
   type ComputerUseActInput,
   type ComputerUseActResult,
   type ComputerUseAppInfo,
+  ComputerUseError,
   type ComputerUseErrorReason,
   type ComputerUseInputInput,
   type ComputerUseInputResult,
@@ -13,14 +12,16 @@ import {
   type ComputerUseStatusInput,
   type ComputerUseStatusResult,
   type ComputerUseWindowInfo,
-} from "@t3tools/contracts";
+  isComputerUseError,
+} from "@t3tools/contracts/computerUse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { captureMacScreen } from "./macScreenCapture.ts";
 
