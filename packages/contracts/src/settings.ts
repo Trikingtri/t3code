@@ -1649,6 +1649,8 @@ export const ServerSettings = Schema.Struct({
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Continue a thread on the next provider with room when a usage limit blocks its turn. */
+  autoSwitchOnLimit: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Providers agents hand work to, first choice first. Empty leaves the choice to the agent. */
   helperProviderOrder: Schema.Array(ProviderInstanceId).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
@@ -2452,6 +2454,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
+  autoSwitchOnLimit: Schema.optionalKey(Schema.Boolean),
   helperProviderOrder: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),

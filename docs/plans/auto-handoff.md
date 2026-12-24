@@ -5,41 +5,46 @@ For Tri's builder. Do the steps in order. Each one is useful alone, so stop afte
 
 ## Goals
 
-1. Spend few tokens.
-2. Keep working overnight without Tri.
-3. Stop only when the work is proven done.
-4. Repeat fewer mistakes, without paying for it every night.
-5. Feel like Claude Code. Mostly done: the Claude adapter runs the real Claude Code with its preset prompt and Tri's own settings, skills and hooks.
+| #   | Goal                           | Done when                                                                                                                    | How it is measured                                          |
+| --- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 1   | Spend few tokens               | Each step of a long task starts in a new thread with a brief of at most 4,000 tokens, and no AI runs just to manage the work | Token totals in Usage for the same task with and without it |
+| 2   | Keep working without Tri       | A blocked thread moves to an AI with room within a minute, exactly once, or resumes after the reset                          | Server tests, then one real overnight run                   |
+| 3   | Stop only when proven done     | "Done" needs the check command to exit 0. The task stops after 3 identical failures or at its attempt limit                  | Tests of the long-task workflow                             |
+| 4   | Repeat fewer mistakes for free | Logging and counting use 0 AI tokens. A suggestion runs only when Tri starts it                                              | Code review: no AI call on that path                        |
+| 5   | Feel like Claude Code          | With the new setting off, nothing changes                                                                                    | Existing tests still pass                                   |
+
+**Not goals:** getting around a provider's limits with extra accounts, letting an AI edit its own rules, or silently dropping to a weaker model.
 
 ## What changed from the first version
 
-| First version | Now | Why |
-|---|---|---|
-| Switch when a run fails with `usage_limit` | Switch on the limit notice | `docs/user/providers-claude.md` says Claude *holds* the turn until the reset, so the run may never fail |
-| Limits tracked per company | Per company and model | An Opus weekly limit should not block Sonnet |
-| New AI-written state record and MCP tool | Reuse `buildCompactThreadHandoffBrief` | It already builds a brief of about 2,500 tokens with no AI call |
-| Automatic work-in-progress commit | Dropped | T3 Code already snapshots files when a run completes, fails or is interrupted (`CheckpointCaptureService.ts`) |
-| AI marks its own steps as passed | The server runs a check command | An AI can say "done" when it isn't |
-| Always switch | Wait if the reset is close | A switch starts with a cold cache |
-| Gemini CLI file paths | Antigravity paths | The fork runs Gemini through Antigravity |
-| No learning | A free log, with AI review only when asked | See Step 5 |
+| First version                              | Now                                        | Why                                                                                                           |
+| ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Switch when a run fails with `usage_limit` | Switch on the limit notice                 | `docs/user/providers-claude.md` says Claude _holds_ the turn until the reset, so the run may never fail       |
+| Limits tracked per company                 | Per company and model                      | An Opus weekly limit should not block Sonnet                                                                  |
+| New AI-written state record and MCP tool   | Reuse `buildCompactThreadHandoffBrief`     | It already builds a brief of about 2,500 tokens with no AI call                                               |
+| Automatic work-in-progress commit          | Dropped                                    | T3 Code already snapshots files when a run completes, fails or is interrupted (`CheckpointCaptureService.ts`) |
+| AI marks its own steps as passed           | The server runs a check command            | An AI can say "done" when it isn't                                                                            |
+| Always switch                              | Wait if the reset is close                 | A switch starts with a cold cache                                                                             |
+| Gemini CLI file paths                      | Antigravity paths                          | The fork runs Gemini through Antigravity                                                                      |
+| No learning                                | A free log, with AI review only when asked | See Step 5                                                                                                    |
+| New app code for the task loop             | A Workflow (Labs)                          | It already survives restarts, starts new threads and stores data                                              |
 
 ## Where the tokens go
 
 Rough estimates, counting cached input at a tenth of the normal price:
 
-| Cost | Size |
-|---|---|
-| One agent step in a 300k-token chat, fully cached | about 30k |
-| The same step in a 100k-token chat | about 10k |
-| Three hand-offs a night at 16k instead of 2.5k | about 40k extra in total |
+| Cost                                              | Size                     |
+| ------------------------------------------------- | ------------------------ |
+| One agent step in a 300k-token chat, fully cached | about 30k                |
+| The same step in a 100k-token chat                | about 10k                |
+| Three hand-offs a night at 16k instead of 2.5k    | about 40k extra in total |
 
 A night can have hundreds of agent steps, so **chat size matters far more than hand-off size**. That is why Step 1 comes first.
 
 ## What the fork already has (reuse it)
 
 - **Limit notices.** `ClaudeAdapter.ts` handles `rate_limit_event`: it knows the limit type and reset time, and emits a `usage-limit:` notice once per limit. Antigravity and Codex report `usage_limit`, with a reset time when they know one.
-- **Resume after a reset.** `usageLimitRecovery.ts` and `UsageLimitRecoveryWorker.ts`, behind `autoResumeLimitedThreads` (off by default). They only pick up *failed* runs. Command ids are built from thread, run and reset time, so nothing fires twice.
+- **Resume after a reset.** `usageLimitRecovery.ts` and `UsageLimitRecoveryWorker.ts`, behind `autoResumeLimitedThreads` (off by default). They only pick up _failed_ runs. Command ids are built from thread, run and reset time, so nothing fires twice.
 - **Next AI with room.** `continueOnNextProvider.ts` and `helperRouting.ts` already skip models with under 10% left.
 - **Fresh start on any AI.** `message.dispatch` accepts both `modelSelection` and `freshContext`.
 - **Goals.** `/goal <criteria>` keeps Codex, Claude and OpenCode working across turns. Antigravity supports it on some versions.
@@ -48,6 +53,7 @@ A night can have hundreds of agent steps, so **chat size matters far more than h
 ## Build steps
 
 ### Step 1. Keep chats small
+
 **Today, no code:** in the Claude provider settings, set **Auto-compact after** to `180000`. Claude compacts 33,000 tokens before the number you enter, so that means about 147k. It applies to every Claude model, including Haiku, which would otherwise compact at 120k.
 
 **Then build:** for unattended threads, start fresh between steps. When a turn ends, nothing is running, a check has passed (Step 3) and the chat is over 100k tokens, the server sends the next step with `freshContext: true` and the compact brief.
@@ -57,6 +63,7 @@ A night can have hundreds of agent steps, so **chat size matters far more than h
 - **Proof:** run the same task twice, with and without this, and compare total tokens and whether the check passes. Keep it only if tokens drop and the result is as good.
 
 ### Step 2. Switch AI when a limit really blocks the work
+
 New setting `autoSwitchOnLimit`, off by default like the other automation settings.
 
 When a limit notice arrives and extra usage isn't covering it:
@@ -67,8 +74,9 @@ When a limit notice arrives and extra usage isn't covering it:
 4. **Everyone is out:** do **not** interrupt. The resume worker ignores interrupted runs, so let the turn hold or fail, and let the worker resume it after the earliest reset. Send one notice.
 
 Rules:
+
 - Track each limit by company and model until its reset. With no reset time, wait 30 minutes, doubling up to 5 hours. After the reset allow one try, and block again if it fails.
-- Never use a second account of the same company to get around a limit. `continueOnNextProvider.ts` compares instances, not companies, so it needs this check. Moving to a different *model* on the same account is fine.
+- Never use a second account of the same company to get around a limit. `continueOnNextProvider.ts` compares instances, not companies, so it needs this check. Moving to a different _model_ on the same account is fine.
 - Never override Tri pressing Stop. Only the server's own interrupt may lead to a switch.
 - Build command ids from thread, run and reset time, as `usageLimitRecovery.ts` does, so a restart can't switch twice.
 - Send the switch as `createdBy: "agent"`, `creationSource: "server"`. The current button sends `continue` as if Tri typed it (`useComposerResume.ts`); fix that too, so it can't push out the real request.
@@ -77,6 +85,7 @@ Rules:
 **Check first (unverified):** hit a real Claude limit and record whether the turn holds, fails or both, and how long it takes. Build the trigger on what you see.
 
 **Tests** (stuck or lost runs clear the repo's bar for permanent tests):
+
 - Claude notice, reset in 3 hours, Codex free: exactly one interrupt and one new run on Codex, even if the server restarts in between.
 - Reset in 10 minutes: no switch.
 - Only Opus out: Sonnet is still offered.
@@ -84,6 +93,7 @@ Rules:
 - Tri presses Stop during a limit: nothing starts.
 
 ### Step 3. Prove the work is done
+
 Let a project name one check command, such as its test script. After the AI says it is finished, the server runs it.
 
 - **Passes:** mark the step done.
@@ -98,6 +108,7 @@ Use `/goal` for the "keep going" part and add only the check and the stop rules.
 - **Tests:** a failing check never shows as done; three equal failures stop the task; a task over budget stops.
 
 ### Step 4. Make the hand-off brief complete
+
 The existing brief has the goal, last reply, later messages, checklist, failed commands and files. Add what a new AI needs after a cut-off:
 
 - The newest real request, kept in full up to 4,000 characters. Today later messages are cut at 500.
@@ -109,14 +120,15 @@ The existing brief has the goal, last reply, later messages, checklist, failed c
 Keep the 16,000-token replay for switches Tri makes by hand. **Test:** extend `compactHandoff.test.ts` with a long last request followed by nudges and a cut-off command.
 
 ### Step 5. Learn from mistakes without a token bill
+
 Tri's concern is right: a scheduled AI review would mostly spend tokens finding nothing. So nothing here runs AI on its own.
 
-| Part | When | AI tokens |
-|---|---|---|
-| Log failed checks, repeated command failures, switches and tokens per task | Always, by the server | 0 |
-| Group identical failures and count them | Always, by plain code | 0 |
-| Show "this failed in 3 different tasks" with a **Suggest a fix** button | At 3 tasks | 0 |
-| Small model reads the grouped summary and suggests **one** fix | Only when Tri presses it | about 3k (estimate) |
+| Part                                                                       | When                     | AI tokens           |
+| -------------------------------------------------------------------------- | ------------------------ | ------------------- |
+| Log failed checks, repeated command failures, switches and tokens per task | Always, by the server    | 0                   |
+| Group identical failures and count them                                    | Always, by plain code    | 0                   |
+| Show "this failed in 3 different tasks" with a **Suggest a fix** button    | At 3 tasks               | 0                   |
+| Small model reads the grouped summary and suggests **one** fix             | Only when Tri presses it | about 3k (estimate) |
 
 - **Prefer a real fix over a rule.** A corrected script, test or doc costs nothing later. A rule is sent with every step.
 - Tri approves every change. The AI never edits its own instructions.
@@ -125,17 +137,18 @@ Tri's concern is right: a scheduled AI review would mostly spend tokens finding 
 - **Build this last, and only if the log shows repeats.** If it doesn't, skip the rest of this step.
 
 ### Step 6. Pick helper AIs on the server
+
 When `delegate_task` arrives without a provider, fill it in from `resolveHelperRouting`. This makes Tri's order reliable and lets the instruction text get shorter. **Test:** a call with no provider lands on the first company with room.
 
 ## One setup for all three AIs
 
 These change files on the Mac, so run them there. Back up each file first, and don't replace one that already has content without merging it.
 
-| Piece | Claude Code | Codex | Antigravity (Gemini) |
-|---|---|---|---|
-| Global instructions | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.gemini/AGENTS.md` or `~/.gemini/GEMINI.md` |
-| Skills | `~/.claude/skills` | `~/.agents/skills` | `~/.gemini/config/skills`, or list `~/.agents/skills` in `~/.gemini/config/skills.json` |
-| MCP servers | T3 Code's own list | T3 Code's own list | T3 Code's own list |
+| Piece               | Claude Code           | Codex                | Antigravity (Gemini)                                                                    |
+| ------------------- | --------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| Global instructions | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.gemini/AGENTS.md` or `~/.gemini/GEMINI.md`                                          |
+| Skills              | `~/.claude/skills`    | `~/.agents/skills`   | `~/.gemini/config/skills`, or list `~/.agents/skills` in `~/.gemini/config/skills.json` |
+| MCP servers         | T3 Code's own list    | T3 Code's own list   | T3 Code's own list                                                                      |
 
 1. **Instructions.** Put shared rules in `~/.agents/AGENTS.md`, under about 150 lines. Start `~/.claude/CLAUDE.md` with `@~/.agents/AGENTS.md` and keep Claude-only lines below it. Link the other two files to the shared one.
 2. **Skills.** Link `~/.agents/skills` to `~/.claude/skills`, and list it for Antigravity.
