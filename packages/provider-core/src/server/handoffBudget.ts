@@ -141,8 +141,8 @@ export function handoffBudget(input: {
 }
 
 export const HANDOFF_COMMAND_OUTPUT_CHARS = 2_000;
-export const HANDOFF_MASKED_COMMAND_OUTPUT_THRESHOLD = 240;
-export const HANDOFF_MASKED_PLAN_THRESHOLD = 400;
+const HANDOFF_MASKED_COMMAND_OUTPUT_THRESHOLD = 240;
+const HANDOFF_MASKED_PLAN_THRESHOLD = 400;
 
 // Keep handed-off command evidence small so it cannot crowd out conversation; verdicts are at the tail.
 export function limitCommandOutput(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {

@@ -14,7 +14,7 @@ import {
 export const DEFAULT_SANS_FONT_STACK =
   '"Anthropic Sans", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
 
-export const DEFAULT_SERIF_FONT_STACK =
+const DEFAULT_SERIF_FONT_STACK =
   '"Anthropic Serif", "Source Serif 4", "Newsreader", "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, Cambria, "Times New Roman", serif';
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.

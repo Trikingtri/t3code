@@ -137,6 +137,7 @@ export const SidebarSessionStatusCard = memo(function SidebarSessionStatusCard(
         type="button"
         onClick={() => setCollapsed((current) => !current)}
         aria-expanded={!collapsed}
+        aria-label={gt`Session status`}
         className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-2xs font-medium text-sidebar-foreground/90 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {activeProvider && modelLabel ? (

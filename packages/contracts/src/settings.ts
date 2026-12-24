@@ -187,7 +187,7 @@ const DEFAULT_PANEL_ANIMATION_DURATION_MS: PanelAnimationDurationMs = 0;
 
 export const ResponseFontStyle = Schema.Literals(["sans", "serif"]);
 export type ResponseFontStyle = typeof ResponseFontStyle.Type;
-export const DEFAULT_RESPONSE_FONT_STYLE: ResponseFontStyle = "serif";
+const DEFAULT_RESPONSE_FONT_STYLE: ResponseFontStyle = "serif";
 
 export const MIN_INTERFACE_FONT_SIZE = 12;
 export const MAX_INTERFACE_FONT_SIZE = 20;

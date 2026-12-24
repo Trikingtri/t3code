@@ -66,7 +66,7 @@ export function windowRepresentative(window: LimitPoolWindow): ServerProviderUsa
   );
 }
 
-export function windowNextResetIso(window: LimitPoolWindow, now: number): string | null {
+function windowNextResetIso(window: LimitPoolWindow, now: number): string | null {
   const upcoming = window.resets.find((reset) => reset.at > now);
   if (upcoming) return new Date(upcoming.at).toISOString();
   const rep = windowRepresentative(window);
@@ -118,10 +118,7 @@ export function summaryWindowsForModel(windows: ReadonlyArray<LimitPoolWindow>):
   return { primary, secondary: tightestWindow(plan.filter(({ kind }) => kind !== primary?.kind)) };
 }
 
-export function toneForRemaining(
-  remaining: number,
-  ahead: boolean,
-): "critical" | "warning" | "normal" {
+function toneForRemaining(remaining: number, ahead: boolean): "critical" | "warning" | "normal" {
   if (remaining <= 10) return "critical";
   if (remaining <= 25 || ahead) return "warning";
   return "normal";
