@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildCompactThreadHandoffBrief,
-  createThreadHandoffStore,
   formatHandoffPromptForFreshTurn,
   stripLeadingHandoffContext,
 } from "./compactHandoff.ts";
@@ -130,8 +129,9 @@ describe("compactHandoff", () => {
 
     const { markdown } = buildCompactThreadHandoffBrief({ items, threadId: "thread-1" });
 
-    expect(markdown.length).toBeLessThanOrEqual(10_000);
-    expect(markdown).toContain("- Never touch the parser.\n- Use the header row.");
+    expect(markdown.length).toBeLessThanOrEqual(16_000);
+    expect(markdown).toContain("newest request:\nUse the header row.");
+    expect(markdown).toContain("- Never touch the parser.");
     expect(markdown).toContain("The header row is the cause.");
     expect(markdown).toContain("FAIL (exit 1): `vp test run Import.test.tsx`");
     expect(markdown).not.toContain("FAIL (exit 1): `vp run check`");
@@ -145,35 +145,108 @@ describe("compactHandoff", () => {
     const { markdown } = buildCompactThreadHandoffBrief({ items, threadId: "thread-1" });
     expect(markdown).toContain("Note 29:");
     expect(markdown).not.toContain("Note 1:");
-    expect(markdown).toContain("(18 earlier left out)");
+    expect(markdown).toContain("(17 earlier left out)");
   });
 
-  it("reads saved handoffs back after a restart", async () => {
-    let contents: string | undefined;
-    const file = {
-      read: () => Promise.resolve(contents),
-      write: (next: string) => {
-        contents = next;
-        return Promise.resolve();
-      },
-    };
-    const brief = (text: string) => ({
-      items: [makeProjected(0, { type: "user_message", text })],
-      threadId: "thread-1",
+  /** What the server sends when it moves a thread to another AI by itself. */
+  const serverHandoff = (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) => ({
+    type: "user_message",
+    createdBy: "agent",
+    creationSource: "server",
+    freshContext: true,
+    text: formatHandoffPromptForFreshTurn(
+      buildCompactThreadHandoffBrief({ items, threadId: "thread-1" }).markdown,
+      "Continue where you left off.",
+    ),
+  });
+  const user = (text: string, extra: Record<string, unknown> = {}) => ({
+    type: "user_message",
+    createdBy: "user",
+    creationSource: "web",
+    text,
+    ...extra,
+  });
+  const thread = (entries: ReadonlyArray<Record<string, unknown>>) =>
+    entries.map((item, index) => makeProjected(index, item));
+
+  it("keeps a long last request whole and names cut-off commands, whatever else is dropped", () => {
+    const request = `Move the import to the worker. ${"Keep each row. ".repeat(250)}Then run it once.`;
+    const command = (input: string, status: string) => ({
+      type: "command_execution",
+      input,
+      status,
     });
-    const beforeRestart = createThreadHandoffStore(file);
-    beforeRestart.save("env:one", brief("First task"), 1);
-    await beforeRestart.flush();
+    const { markdown } = buildCompactThreadHandoffBrief({
+      items: thread([
+        user(`Build the import screen. ${"Detail. ".repeat(400)}`),
+        ...Array.from({ length: 20 }, (_, index) => user(`Note ${index}: ${"x".repeat(600)}`)),
+        { type: "assistant_message", text: "Moving it now. ".repeat(400) },
+        command("vp run migrate", "interrupted"),
+        command("vp run migrate", "completed"),
+        user(request),
+        user("continue"),
+        command("vp run import --all", "interrupted"),
+        command("vp run seed", "running"),
+        { ...user("Continue where you left off."), createdBy: "agent", creationSource: "server" },
+        user("OK, keep going please!"),
+        user("go ahead"),
+      ]),
+      threadId: "thread-1",
+      changedFiles: Array.from({ length: 60 }, (_, index) => ({
+        path: `src/${"nested/".repeat(20)}file${index}.ts`,
+      })),
+      lastCheck: { command: "vp test", passed: false, outputTail: "expected 3 rows ".repeat(200) },
+    });
 
-    const afterRestart = createThreadHandoffStore(file);
-    // Saved before the file is read, so the write must not drop the other thread's brief.
-    afterRestart.save("env:two", brief("Second task"), 2);
-    await afterRestart.flush();
-    expect(afterRestart.read("env:one")?.markdown).toContain("First task");
+    expect(markdown.length).toBeLessThanOrEqual(16_000);
+    expect(markdown).toContain(`User's newest request:\n${request}\n`);
+    expect(markdown).toContain("Goal: Build the import screen.");
+    expect(markdown).toContain(
+      "Check the result before running this again.\n- INTERRUPTED: `vp run import --all`\n- INTERRUPTED: `vp run seed`\n",
+    );
+    expect(markdown).not.toContain("INTERRUPTED: `vp run migrate`");
+    expect(markdown).toContain("Check command: FAIL: `vp test`");
+    expect(markdown).not.toMatch(/keep going|continue where/i);
+    expect(markdown).toContain("Follow your own AGENTS.md or CLAUDE.md.");
+  });
 
-    contents = "not json";
-    const afterDamage = createThreadHandoffStore(file);
-    await afterDamage.load();
-    expect(afterDamage.read("env:one")).toBeNull();
+  it("carries the goal and newest request through two server hand-offs", () => {
+    const first = thread([
+      user("Old task"),
+      user("Build the import screen.", { freshContext: true }),
+      user("Use the header row."),
+      { type: "command_execution", input: "vp run import", status: "interrupted" },
+    ]);
+    const second = [
+      ...first,
+      ...thread([
+        serverHandoff(first),
+        { type: "assistant_message", text: "The import had finished." },
+      ]),
+    ];
+    const third = [
+      ...second,
+      ...thread([serverHandoff(second), { type: "assistant_message", text: "Writing the tests." }]),
+    ];
+    const { markdown } = buildCompactThreadHandoffBrief({ items: third, threadId: "thread-1" });
+
+    expect(markdown).toContain("Goal: Build the import screen.");
+    expect(markdown).toContain("newest request:\nUse the header row.");
+    expect(markdown).toContain("Where it stands (last reply):\nWriting the tests.");
+    expect(markdown).toContain("INTERRUPTED: `vp run import`");
+    expect(markdown).not.toContain("Old task");
+    expect(markdown).not.toContain("<handoff_context>");
+    expect(markdown.match(/Goal:/g)).toHaveLength(1);
+
+    const brief = (entries: ReadonlyArray<Record<string, unknown>>) =>
+      buildCompactThreadHandoffBrief({
+        items: [...third, ...thread(entries)],
+        threadId: "thread-1",
+      }).markdown;
+    // The user's own brief with nothing new to do carries on; their /clear does not.
+    const resumed = formatHandoffPromptForFreshTurn(markdown, "");
+    expect(brief([user(resumed, { freshContext: true })])).toContain("Goal: Build the import");
+    expect(brief([user("Fix the logo.", { freshContext: true })])).toContain("Goal: Fix the logo.");
+    expect(brief([user("continue", { freshContext: true })])).not.toContain("Build the import");
   });
 });

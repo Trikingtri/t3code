@@ -133,6 +133,7 @@ import {
   pendingBackgroundTurnItems,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -274,7 +275,14 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import {
+  LIMIT_HIT_MAX_AGE_MS,
+  LIMIT_SWITCH_DECISION_MS,
+  limitBlockedRuns,
+  limitRecoveryCommand,
+  limitSwitchAt,
+  limitSwitchOf,
+} from "./usageLimitRecovery.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -538,6 +546,8 @@ export interface OrchestratorV2Shape {
   readonly restartContinuationPending: (run: OrchestrationV2Run) => Effect.Effect<boolean>;
   /** Declined continuations emit no thread event; this still wakes waiters. */
   readonly awaitRestartContinuation: (run: OrchestrationV2Run) => Effect.Effect<void>;
+  /** Until when a run that just hit a usage limit may still move to another provider, else null. */
+  readonly limitSwitchPendingUntil: (run: OrchestrationV2Run) => Effect.Effect<number | null>;
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
@@ -545,6 +555,13 @@ export interface OrchestratorV2Shape {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
     readonly limitRecovery: OrchestrationV2LimitRecoveryUpdate;
+  }) => Effect.Effect<void, OrchestratorV2Error>;
+  /** Starts the queued run a usage limit moved to another provider, once no turn runs. */
+  readonly startLimitSwitch: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
+  /** Selects the provider a usage limit moved the thread off again, unless a run started since. */
+  readonly returnFromLimitSwitch: (input: {
+    readonly commandId: CommandId;
+    readonly threadId: ThreadId;
   }) => Effect.Effect<void, OrchestratorV2Error>;
   /** Recheck explicit unsettle and new PR watches under the thread lock before settling. */
   readonly settleThreadIfUnchanged: (input: {
@@ -6727,6 +6744,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             providerInstanceId: command.modelSelection.instanceId,
             modelSelection: command.modelSelection,
+            ...(thread.limitSwitch == null ? {} : { limitSwitch: null }),
             updatedAt: now,
           };
       }
@@ -8651,6 +8669,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.manualContinuationOfRunId,
       command.restartContinuationOfRunId,
       command.usageLimitContinuationOfRunId,
+      command.usageLimitSwitchOfRunId,
       command.steerFollowUpOfRunId,
       command.delegatedCompletion?.parentRunId,
       ...(command.dispatchMode.type === "steer_active" ||
@@ -8809,6 +8828,59 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
 
+    let limitSwitchSource: OrchestrationV2Run | undefined;
+    if (command.usageLimitSwitchOfRunId !== undefined) {
+      const now = yield* DateTime.now;
+      const nowMs = DateTime.toEpochMillis(now);
+      // Progress, a Stop or a message can commit after the sweep reads its candidate.
+      const blocked = limitBlockedRuns(
+        yield* projectionStore
+          .getUsageLimitHits({
+            since: DateTime.subtract(now, { milliseconds: LIMIT_HIT_MAX_AGE_MS }),
+            threadId: command.threadId,
+          })
+          .pipe(mapDispatchError(command)),
+      ).find(({ run }) => run.id === command.usageLimitSwitchOfRunId);
+      const switchAt = blocked === undefined ? null : limitSwitchAt(blocked, nowMs);
+      const switches = blocked !== undefined && switchAt !== null && switchAt <= nowMs;
+      const event = yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.metadata-updated",
+        threadId: command.threadId,
+        occurredAt: now,
+        payload: switches
+          ? {
+              ...projection.thread,
+              limitSwitch: limitSwitchOf(blocked, destination.instanceId, nowMs),
+              updatedAt: now,
+            }
+          : projection.thread,
+      });
+      if (!switches) return;
+      projection = applyToProjection(projection, event);
+      limitSwitchSource = blocked.run;
+    } else if (
+      projection.thread.limitSwitch != null &&
+      command.createdBy === "user" &&
+      command.scheduledTaskId === undefined
+    ) {
+      // Whoever writes here has settled on the provider the thread is on now.
+      projection = applyToProjection(
+        projection,
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "thread.metadata-updated",
+          threadId: command.threadId,
+          occurredAt: yield* DateTime.now,
+          payload: { ...projection.thread, limitSwitch: null },
+        }),
+      );
+    }
+
     if (command.restartContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.restartContinuationOfRunId);
       const now = yield* DateTime.now;
@@ -8964,7 +9036,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Background wakes, delegated completions and scheduled-task runs continue work the user
     // already snoozed, so only a message someone actually sent ends the snooze.
     const automaticWake =
-      command.notification !== undefined ||
+      (command.notification !== undefined && limitSwitchSource === undefined) ||
       command.delegatedCompletion !== undefined ||
       command.scheduledTaskId !== undefined;
     if (projection.thread.snoozedUntil != null && !automaticWake) {
@@ -9171,6 +9243,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const continuedRunId =
       command.restartContinuationOfRunId ??
       command.usageLimitContinuationOfRunId ??
+      command.usageLimitSwitchOfRunId ??
       command.manualContinuationOfRunId;
     const outputSchema =
       command.outputSchema ??
@@ -9228,6 +9301,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         dispatchMode = { type: "queue_after_active" };
       }
+    }
+    if (limitSwitchSource?.status === "running") {
+      // One commit stops the held turn and queues what follows it, so no crash can fall between.
+      queuedRunStop = {
+        runId: limitSwitchSource.id,
+        reason: command.notification?.summary ?? "Usage limit reached",
+      };
     }
     if (
       command.notification !== undefined &&
@@ -9838,6 +9918,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.usageLimitContinuationOfRunId === undefined
           ? {}
           : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...(command.usageLimitSwitchOfRunId === undefined
+          ? {}
+          : { usageLimitSwitchOfRunId: command.usageLimitSwitchOfRunId }),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
@@ -10302,6 +10385,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.usageLimitContinuationOfRunId === undefined
           ? {}
           : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+        ...(command.usageLimitSwitchOfRunId === undefined
+          ? {}
+          : { usageLimitSwitchOfRunId: command.usageLimitSwitchOfRunId }),
         ...(dispatchMode.type === "defer_start" && dispatchMode.workspaceStrategy !== undefined
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
@@ -11190,6 +11276,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.usageLimitContinuationOfRunId === undefined
         ? {}
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
+      ...(command.usageLimitSwitchOfRunId === undefined
+        ? {}
+        : { usageLimitSwitchOfRunId: command.usageLimitSwitchOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
       ...output,
@@ -16002,7 +16091,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* markStoppedRun({ ...input, thread, run });
       }
       if (run.status !== "queued") continue;
-      if (bufferedMessageIds.has(run.userMessageId)) {
+      // A user's Stop also ends the switch that was about to carry the work on.
+      if (bufferedMessageIds.has(run.userMessageId) || run.usageLimitSwitchOfRunId !== undefined) {
         yield* dispatchQueuedRunCancel(
           {
             type: "queued-run.cancel",
@@ -17072,6 +17162,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A failed interrupt may have written part of its events, so they are kept apart.
       // The queued command then waits for the turn to end.
       if (Exit.isFailure(interrupted)) {
+        // A limit switch would repeat the work of a turn it could not stop.
+        if (command.type === "message.dispatch" && command.usageLimitSwitchOfRunId !== undefined)
+          return yield* interrupted;
         yield* Effect.logWarning("queued command could not stop the running turn", {
           threadId: command.threadId,
           runId: targetRunId,
@@ -20790,6 +20883,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     awaitRestartContinuation: Effect.fn("OrchestratorV2.awaitRestartContinuation")(function (run) {
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
+    limitSwitchPendingUntil: Effect.fn("OrchestratorV2.limitSwitchPendingUntil")(
+      function* (run) {
+        if (run.status !== "failed" || run.completedAt === null) return null;
+        const until = DateTime.toEpochMillis(run.completedAt) + LIMIT_SWITCH_DECISION_MS;
+        const nowMs = yield* Clock.currentTimeMillis;
+        if (nowMs >= until || !(yield* serverSettings.getSettings).autoSwitchOnLimit) return null;
+        const blocked = limitBlockedRuns(
+          yield* projectionStore.getUsageLimitHits({
+            since: DateTime.subtract(run.completedAt, { milliseconds: LIMIT_HIT_MAX_AGE_MS }),
+            threadId: run.threadId,
+          }),
+        ).find((candidate) => candidate.run.id === run.id);
+        if (blocked === undefined) {
+          // The switch can commit after the caller read its runs; have it read them again.
+          const { runs } = yield* projectionStore.getThreadRecords(run.threadId, ["runs"], {
+            runIds: [run.id],
+            includeRestartContinuations: true,
+          });
+          return runs.length > 1 ? nowMs : null;
+        }
+        // The sweep arms a resume once it finds no provider to switch to.
+        return blocked.thread.limitRecovery?.runId === run.id ||
+          limitSwitchAt(blocked, nowMs) === null
+          ? null
+          : until;
+      },
+      Effect.orElseSucceed(() => null),
+    ),
     dispatch: dispatchWithReceipt,
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
@@ -20841,6 +20962,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 }
               : command,
           );
+        }),
+      );
+    }),
+    startLimitSwitch: Effect.fn("OrchestratorV2.startLimitSwitch")(function (threadId) {
+      return threadDispatch.withLock(
+        threadId,
+        startNextQueuedRun(threadId).pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+          Effect.asVoid,
+        ),
+      );
+    }),
+    returnFromLimitSwitch: Effect.fn("OrchestratorV2.returnFromLimitSwitch")(function (input) {
+      return threadDispatch.withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          const { thread, runs } = yield* projectionStore
+            .getThreadRecords(input.threadId, ["runs"], {
+              runStatuses: ["queued", "preparing", "starting", "running", "waiting"],
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),
+              ),
+            );
+          if (thread.limitSwitch == null || runs.length > 0) return;
+          yield* dispatchWithReceiptEffect({
+            type: "thread.model-selection.set",
+            ...input,
+            modelSelection: thread.limitSwitch.from,
+          });
         }),
       );
     }),

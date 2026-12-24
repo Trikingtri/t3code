@@ -11,7 +11,7 @@ import {
 import {
   buildCompactThreadHandoffBrief,
   formatHandoffPromptForFreshTurn,
-} from "@t3tools/client-runtime/compact-handoff";
+} from "@t3tools/shared/compactHandoff";
 import { readFullThreadTurnItems } from "../../state/entities";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import {

@@ -6,7 +6,7 @@ import {
   limitRecoveryOwnsSnooze,
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { continueOnNextProvider } from "@t3tools/client-runtime/continue-on-next-provider";
+import { continueOnNextProvider } from "@t3tools/shared/continueOnNextProvider";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ModelSelection, ServerConfig } from "@t3tools/contracts";
 import {

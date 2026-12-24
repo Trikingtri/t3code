@@ -6190,7 +6190,12 @@ interface ActiveClaudeTurnContext {
   // A successful status can precede the boundary that supplies its token counts.
   compaction: Extract<OrchestrationV2TurnItem, { type: "compaction" }> | null;
   readonly ignoredTaskIds: Set<string>;
-  readonly announcedUsageLimits: Set<string>;
+  /** The notices for limits still holding this turn, by limit and reset. */
+  readonly usageLimitNotices: Map<
+    string,
+    Extract<OrchestrationV2TurnItem, { type: "system_notice" }>
+  >;
+  announcedUsageLimitCount: number;
   authenticationFailureMessage: string | undefined;
   readonly rejectedRateLimitTypes: Set<string>;
   readonly rateLimitResetTimes: Map<string, string | null>;
@@ -13171,45 +13176,59 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ) {
               context.rejectedRateLimitTypes.delete(limitType);
               context.rateLimitResetTimes.delete(limitType);
+              for (const [limitKey, held] of context.usageLimitNotices) {
+                if (!limitKey.startsWith(`${limitType}:`)) continue;
+                context.usageLimitNotices.delete(limitKey);
+                const { usageLimit: _cleared, ...turnItem } = held;
+                yield* emitProviderEvent({
+                  type: "turn_item.updated",
+                  driver: CLAUDE_PROVIDER,
+                  turnItem: { ...turnItem, updatedAt: now },
+                });
+              }
             }
             if (blocked) {
               const limitKey = `${limitType}:${rateLimitInfo.resetsAt ?? "unknown"}`;
-              if (!context.announcedUsageLimits.has(limitKey)) {
-                context.announcedUsageLimits.add(limitKey);
-                const nativeItemId = `usage-limit:${context.providerTurnId}:${limitKey}`;
+              if (!context.usageLimitNotices.has(limitKey)) {
+                // A limit that cleared and came back is a new notice, after what ran in between.
+                context.announcedUsageLimitCount += 1;
+                const nativeItemId = `usage-limit:${context.providerTurnId}:${limitKey}:${context.announcedUsageLimitCount}`;
                 const notice = describeClaudeUsageLimit(
                   rateLimitInfo,
                   DateTime.toEpochMillis(now),
                   names,
                 );
+                const turnItem = {
+                  id: idAllocator.derive.turnItemFromProviderItem({
+                    driver: CLAUDE_PROVIDER,
+                    nativeItemId,
+                  }),
+                  threadId: context.input.threadId,
+                  runId: context.input.runId,
+                  nodeId: context.input.rootNodeId,
+                  providerThreadId: context.input.providerThread.id,
+                  providerTurnId: context.providerTurnId,
+                  nativeItemRef: {
+                    driver: CLAUDE_PROVIDER,
+                    nativeId: nativeItemId,
+                    strength: "weak" as const,
+                  },
+                  parentItemId: null,
+                  ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+                  type: "system_notice" as const,
+                  status: "completed" as const,
+                  title: notice,
+                  message: notice,
+                  usageLimit: { resetAt: claudeUsageLimitResetAt(rateLimitInfo.resetsAt) },
+                  startedAt: now,
+                  completedAt: now,
+                  updatedAt: now,
+                };
+                context.usageLimitNotices.set(limitKey, turnItem);
                 yield* emitProviderEvent({
                   type: "turn_item.updated",
                   driver: CLAUDE_PROVIDER,
-                  turnItem: {
-                    id: idAllocator.derive.turnItemFromProviderItem({
-                      driver: CLAUDE_PROVIDER,
-                      nativeItemId,
-                    }),
-                    threadId: context.input.threadId,
-                    runId: context.input.runId,
-                    nodeId: context.input.rootNodeId,
-                    providerThreadId: context.input.providerThread.id,
-                    providerTurnId: context.providerTurnId,
-                    nativeItemRef: {
-                      driver: CLAUDE_PROVIDER,
-                      nativeId: nativeItemId,
-                      strength: "weak",
-                    },
-                    parentItemId: null,
-                    ordinal: yield* resolveItemOrdinal(context, nativeItemId),
-                    type: "system_notice",
-                    status: "completed",
-                    title: notice,
-                    message: notice,
-                    startedAt: now,
-                    completedAt: now,
-                    updatedAt: now,
-                  },
+                  turnItem,
                 });
               }
             }
@@ -16936,7 +16955,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               streamToolBlocks: new Map(),
               compaction: null,
               ignoredTaskIds: new Set(),
-              announcedUsageLimits: new Set(),
+              usageLimitNotices: new Map(),
+              announcedUsageLimitCount: 0,
               authenticationFailureMessage: undefined,
               rejectedRateLimitTypes: new Set(),
               rateLimitResetTimes: new Map(),

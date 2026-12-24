@@ -4145,6 +4145,11 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           ],
         } as const;
         const override = [{ id: "reasoningEffort", value: "max" }] as const;
+        const providerInstances = {
+          [codexInstanceId]: { driver, enabled: true },
+          [peerId]: { driver, enabled: true },
+          [antigravityId]: { driver: ProviderDriverKind.make("antigravity"), enabled: true },
+        };
         const cases = [
           {
             name: "partial override",
@@ -4233,6 +4238,61 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             expected: { instanceId: peerId, model: "peer-second" },
           },
           {
+            name: "helper order fills an unnamed target with the first provider that has room",
+            settings: {
+              providerInstances,
+              helperProviderOrder: [antigravityId, peerId, codexInstanceId],
+            },
+            spent: { [antigravityId]: undefined, [peerId]: ["peer-third"] },
+            target: undefined,
+            expected: { instanceId: peerId, model: inherited.model },
+          },
+          {
+            name: "helper order leaves the caller's own model when only that one is near its limit",
+            settings: { providerInstances, helperProviderOrder: [codexInstanceId, peerId] },
+            spent: { [codexInstanceId]: [inherited.model] },
+            target: undefined,
+            expected: { instanceId: codexInstanceId, model: "other-model" },
+          },
+          {
+            name: "helper order skips a provider that lacks the requested runtime mode",
+            settings: { providerInstances, helperProviderOrder: [antigravityId, peerId] },
+            runtimeMode: "auto-accept-edits",
+            target: undefined,
+            expected: { instanceId: peerId, model: "peer-third" },
+          },
+          {
+            name: "helper order skips a provider that lacks the caller's own runtime mode",
+            settings: { providerInstances, helperProviderOrder: [antigravityId, peerId] },
+            antigravityRuntimeModes: ["approval-required"],
+            target: undefined,
+            expected: { instanceId: peerId, model: "peer-third" },
+          },
+          {
+            name: "helper order never overrides a named model",
+            settings: { providerInstances, helperProviderOrder: [peerId] },
+            target: { model: "other-model" },
+            expected: { instanceId: codexInstanceId, model: "other-model" },
+          },
+          {
+            name: "helper order keeps the caller's own model and options when its provider is first",
+            settings: { providerInstances, helperProviderOrder: [codexInstanceId, peerId] },
+            target: undefined,
+            expected: inherited,
+          },
+          {
+            name: "helper order without room anywhere keeps the caller's own model",
+            settings: { providerInstances, helperProviderOrder: [peerId] },
+            spent: { [peerId]: undefined },
+            target: undefined,
+            expected: inherited,
+          },
+          {
+            name: "no helper order keeps the caller's own model",
+            target: undefined,
+            expected: inherited,
+          },
+          {
             name: "Antigravity model with a thinking suffix",
             target: { providerInstanceId: antigravityId, model: "gemini-4-neon-high" },
             expected: {
@@ -4316,6 +4376,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               isCustom: false,
               capabilities: null,
               ...(model === "peer-second" ? { aliases: ["peer-second-previous"] } : {}),
+              ...(model === "peer-third" ? { isDefault: true } : {}),
             })),
           },
           {
@@ -4323,6 +4384,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               instanceId: antigravityId,
               driver: ProviderDriverKind.make("antigravity"),
             }),
+            supportedRuntimeModes: ["approval-required", "full-access"],
             models: [
               {
                 slug: "gemini-4-neon",
@@ -4346,6 +4408,29 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             ],
           },
         ];
+        /** Providers with a used-up limit, on the named models or on all of them. */
+        const withSpentModels = (
+          spent: Readonly<Record<string, ReadonlyArray<string> | undefined>>,
+        ): ReadonlyArray<ServerProvider> =>
+          providers.map((provider) =>
+            provider.instanceId in spent
+              ? {
+                  ...provider,
+                  usageLimits: {
+                    checkedAt: "2026-12-22T09:00:00.000Z",
+                    windows: [
+                      {
+                        id: "primary",
+                        kind: "other" as const,
+                        label: "Limit",
+                        usedPercent: 99,
+                        modelIds: spent[provider.instanceId],
+                      },
+                    ],
+                  },
+                }
+              : provider,
+          );
         for (const testCase of cases) {
           const commands: Array<OrchestrationV2ServerCommand> = [];
           const task = makeSubagent({
@@ -4362,7 +4447,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             assert.deepEqual(capabilities.inheritedOptions, inherited.options);
             yield* service.delegateTask(scope, {
               task: "Review the change.",
-              target: yield* decodeTarget(testCase.target),
+              ...(testCase.target === undefined
+                ? {}
+                : { target: yield* decodeTarget(testCase.target) }),
+              ...("runtimeMode" in testCase ? { runtimeMode: testCase.runtimeMode } : {}),
               mode: "async",
               clientRequestId: testCase.name,
             });
@@ -4375,7 +4463,19 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             Effect.provide(
               layerOrchestratorMcp({
                 settings: "settings" in testCase ? testCase.settings : {},
-                providers,
+                providers:
+                  "spent" in testCase
+                    ? withSpentModels(testCase.spent)
+                    : "antigravityRuntimeModes" in testCase
+                      ? providers.map((provider) =>
+                          provider.instanceId === antigravityId
+                            ? {
+                                ...provider,
+                                supportedRuntimeModes: testCase.antigravityRuntimeModes,
+                              }
+                            : provider,
+                        )
+                      : providers,
                 adapterInstanceIds: [codexInstanceId, peerId, antigravityId],
                 wrapThreads: (real) =>
                   ThreadManagementService.ThreadManagementService.of({

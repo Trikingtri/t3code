@@ -84,6 +84,7 @@ import { projectTurnItemForDetail } from "./WireProjection.ts";
 import {
   cancelledBeforeStart,
   carriesAwaitedWorkOf,
+  continuedRunId,
   latestRestartContinuation,
   neverStarted,
 } from "./RestartBackgroundNote.ts";
@@ -1305,9 +1306,9 @@ const make = Effect.gen(function* () {
     }
     // A declined continuation emits no event. When one blocker settles we
     // recheck all the work and subscribe to the next one.
-    const continuations = yield* Queue.sliding<OrchestrationV2Run>(1);
+    const continuations = yield* Queue.sliding<Effect.Effect<void>>(1);
     const watchContinuation = (run: OrchestrationV2Run) => {
-      Queue.offerUnsafe(continuations, run);
+      Queue.offerUnsafe(continuations, orchestrator.awaitRestartContinuation(run));
     };
     // Stop discards an unread steer after its run ended, and a delivery effect settles without an
     // event. Watched only while a steer blocks the wait, as turn items stream constantly.
@@ -1316,8 +1317,8 @@ const make = Effect.gen(function* () {
       readonly afterSequence: number;
     }>(1);
     let watchedSteerRunId: RunId | undefined;
-    // A restart cuts a run and continues it as a new run. Follow that chain,
-    // so a cut run is not the answer while its continuation is pending.
+    // A restart or a usage limit cuts a run and continues it as a new run. Follow that
+    // chain, so a cut run is not the answer while its continuation is pending.
     // Runs per matching event and is already covered by the waitForThread span.
     let targetRunId = selectedRun.id;
     // Work counts from the run that answers, so sends queued after it are left out.
@@ -1349,8 +1350,15 @@ const make = Effect.gen(function* () {
       targetRunId = current.id;
       const run = latestRestartContinuation(chain, current);
       const terminal = isTerminalRunStatus(run.status);
-      const pending = terminal && (yield* orchestrator.restartContinuationPending(run));
-      if (pending) watchContinuation(run);
+      const restarting = terminal && (yield* orchestrator.restartContinuationPending(run));
+      if (restarting) watchContinuation(run);
+      const switchingUntil =
+        terminal && !restarting ? yield* orchestrator.limitSwitchPendingUntil(run) : null;
+      if (switchingUntil !== null) {
+        const now = yield* Clock.currentTimeMillis;
+        Queue.offerUnsafe(continuations, Effect.sleep(Math.max(0, switchingUntil - now)));
+      }
+      const pending = restarting || switchingUntil !== null;
       // The turn can end before an unread steer is requeued. Check ownership last so
       // a requeue committed during the delivery check cannot pass for a read steer.
       if (
@@ -1418,23 +1426,21 @@ const make = Effect.gen(function* () {
       if (input.runId !== undefined) {
         const continued = new Set<RunId>();
         for (
-          let ancestor = anchorRun.restartContinuationOfRunId;
-          ancestor !== undefined && !continued.has(ancestor);
-          ancestor = runsById.get(ancestor)?.restartContinuationOfRunId
+          let ancestor: OrchestrationV2Run | undefined = anchorRun;
+          ancestor !== undefined && !continued.has(ancestor.id);
+          ancestor = runsById.get(continuedRunId(ancestor) ?? ancestor.id)
         ) {
-          continued.add(ancestor);
+          continued.add(ancestor.id);
         }
         for (const run of all.runs) {
           if (run.ordinal < anchorRun.ordinal && !continued.has(run.id)) dropped.add(run.id);
         }
       }
       for (const run of laterRuns) {
-        if (run.restartContinuationOfRunId !== undefined) {
-          const source = runsById.get(run.restartContinuationOfRunId);
-          if (
-            dropped.has(run.restartContinuationOfRunId) &&
-            (source === undefined || !carriesKeptWork(source))
-          )
+        const sourceRunId = continuedRunId(run);
+        if (sourceRunId !== undefined) {
+          const source = runsById.get(sourceRunId);
+          if (dropped.has(sourceRunId) && (source === undefined || !carriesKeptWork(source)))
             dropped.add(run.id);
           continue;
         }
@@ -1613,11 +1619,11 @@ const make = Effect.gen(function* () {
             (input.runId !== undefined &&
               stored.event.payload.userMessageId === selectedRun.userMessageId) ||
             (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
-            stored.event.payload.restartContinuationOfRunId !== undefined,
+            continuedRunId(stored.event.payload) !== undefined,
         ),
       ),
       Stream.fromQueue(continuations).pipe(
-        Stream.switchMap((run) => Stream.fromEffect(orchestrator.awaitRestartContinuation(run))),
+        Stream.switchMap((awaited) => Stream.fromEffect(awaited)),
       ),
     ).pipe(
       Stream.merge(steerDeliverySettled),

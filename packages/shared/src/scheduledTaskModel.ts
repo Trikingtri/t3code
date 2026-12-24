@@ -8,11 +8,8 @@ import {
   type ServerProvider,
   type ServerSettings,
 } from "@t3tools/contracts";
-import { normalizeSelectionOptions } from "@t3tools/shared/model";
-import {
-  resolveProjectSettings,
-  type LegacyProjectSettingsFields,
-} from "@t3tools/shared/projectSettings";
+import { normalizeSelectionOptions } from "./model.ts";
+import { resolveProjectSettings, type LegacyProjectSettingsFields } from "./projectSettings.ts";
 
 export type ScheduledTaskModelSource = {
   readonly settings: ServerSettings;

@@ -214,6 +214,7 @@ export function AutoSettleSettingsRows(props: {
   const writeToAll = (
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
+      autoSwitchOnLimit?: boolean;
       snoozeLimitedThreads?: boolean;
     },
   ) => props.write(patch);
@@ -248,6 +249,14 @@ export function AutoSettleSettingsRows(props: {
             value={uniformMobileSetting(displayTargets, "autoResumeLimitedThreads")}
             disabled={disabledFor("autoResumeLimitedThreads")}
             onValueChange={(value) => writeToAll({ autoResumeLimitedThreads: value })}
+          />
+          <SettingsSwitchRow
+            icon="arrow.left.arrow.right"
+            label={gt`Switch AI at usage limits`}
+            subtitle={gt`When a usage limit blocks a thread, continue it on the next AI in your subtask provider order. T3 Code waits instead if the limit resets within 30 minutes.`}
+            value={uniformMobileSetting(displayTargets, "autoSwitchOnLimit")}
+            disabled={disabledFor("autoSwitchOnLimit")}
+            onValueChange={(value) => writeToAll({ autoSwitchOnLimit: value })}
           />
           <SettingsSwitchRow
             icon="clock"

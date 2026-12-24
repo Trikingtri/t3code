@@ -7,6 +7,7 @@
     "agentFeedback": { "value": { "mode": "off" }, "locked": true },
     "autoResumeLimitedThreads": { "value": false, "locked": true },
     "autoUpdateProviders": { "value": false, "locked": true },
+    "autoSwitchOnLimit": { "value": false, "locked": true },
     "automaticGitFetchInterval": { "value": 30000, "locked": true },
     "backgroundActivity": {
       "value": { "schemaVersion": 1, "profile": "balanced", "overrides": {} },
@@ -58,6 +59,7 @@
     "ghqCloneLayout": { "value": false, "locked": true },
     "githubStarPromptDismissed": { "value": false, "locked": true },
     "guestSharingEnabled": { "value": false, "locked": true },
+    "helperProviderOrder": { "value": [], "locked": true },
     "hiddenThreadTags": { "value": [], "locked": true },
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },

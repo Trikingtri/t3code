@@ -1779,6 +1779,8 @@
   "053874d81eaeaa89": "Usage limits",
   "0b9bf3c26e587da8": "Resume after usage limits",
   "537b13fd9a0e132a": "Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.",
+  "e4aa241a2795782d": "Switch AI at usage limits",
+  "285610f485f753ab": "When a usage limit blocks a thread, continue it on the next AI in your subtask provider order. T3 Code waits instead if the limit resets within 30 minutes.",
   "f969738f6417c716": "Snooze until limits reset",
   "a2311e0445c5d648": "Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.",
   "c3f360650bc87130": "Auto-settle",

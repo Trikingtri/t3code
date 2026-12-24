@@ -1,4 +1,4 @@
-import { createThreadHandoffStore } from "@t3tools/client-runtime/compact-handoff";
+import { createThreadHandoffStore } from "@t3tools/client-runtime/thread-handoff-store";
 
 import { t3Platform } from "../platform/native.ts";
 

@@ -764,6 +764,15 @@ export function ServerSettingsScreen() {
                   ),
                 )}
                 {toggle(
+                  "autoSwitchOnLimit",
+                  m(msg("Switch AI at usage limits")),
+                  m(
+                    msg(
+                      "When a usage limit blocks a thread, continue it on the next AI in your subtask provider order. T3 Code waits instead if the limit resets within 30 minutes.",
+                    ),
+                  ),
+                )}
+                {toggle(
                   "snoozeLimitedThreads",
                   m(msg("Snooze until limits reset")),
                   m(

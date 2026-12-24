@@ -1,23 +1,31 @@
 import {
   PROVIDER_DISPLAY_NAMES,
   type ModelSelection,
+  type ProviderDriverKind,
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { resolveHelperRouting } from "@t3tools/shared/helperRouting";
-
+import { resolveHelperRouting } from "./helperRouting.ts";
 import { scheduledTaskDefaultModel, type ScheduledTaskModelSource } from "./scheduledTaskModel.ts";
 
-/** The next provider with room to carry on a thread that hit a usage limit. */
+/**
+ * The next provider with room to carry on a thread that hit a usage limit. A second account of the
+ * company that limited it is never one.
+ */
 export function continueOnNextProvider(input: {
   readonly source: ScheduledTaskModelSource | null;
   readonly project: Parameters<typeof scheduledTaskDefaultModel>[1];
   readonly currentInstanceId: ProviderInstanceId;
+  /** Companies known to be limited, which their usage snapshot can miss. */
+  readonly limitedDrivers?: ReadonlySet<ProviderDriverKind>;
   readonly now: number;
 }): { readonly modelSelection: ModelSelection; readonly displayName: string } | null {
-  const { source, project, currentInstanceId, now } = input;
+  const { source, project, currentInstanceId, limitedDrivers, now } = input;
   if (!source) return null;
   const { settings, providers } = source;
+  const currentDriver = providers.find(
+    ({ instanceId }) => instanceId === currentInstanceId,
+  )?.driver;
   const order =
     settings.helperProviderOrder.length > 0
       ? settings.helperProviderOrder
@@ -28,6 +36,8 @@ export function continueOnNextProvider(input: {
     if (
       !provider ||
       providerInstanceId === currentInstanceId ||
+      provider.driver === currentDriver ||
+      limitedDrivers?.has(provider.driver) ||
       provider.status === "error" ||
       provider.status === "disabled"
     )

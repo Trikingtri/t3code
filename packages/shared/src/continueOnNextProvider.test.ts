@@ -42,7 +42,13 @@ const used = (
   ],
 });
 
-const pick = (providers: ReadonlyArray<ServerProvider>, order: ReadonlyArray<string> = []) =>
+const claude = { driver: ProviderDriverKind.make("claudeAgent") };
+
+const pick = (
+  providers: ReadonlyArray<ServerProvider>,
+  order: ReadonlyArray<string> = [],
+  limitedDrivers: ReadonlyArray<string> = [],
+) =>
   continueOnNextProvider({
     source: {
       providers,
@@ -56,6 +62,7 @@ const pick = (providers: ReadonlyArray<ServerProvider>, order: ReadonlyArray<str
     },
     project: null,
     currentInstanceId: ProviderInstanceId.make("current"),
+    limitedDrivers: new Set(limitedDrivers.map((driver) => ProviderDriverKind.make(driver))),
     now: Date.parse("2026-01-01T00:00:00.000Z"),
   });
 
@@ -68,12 +75,31 @@ describe("continueOnNextProvider", () => {
 
   it("skips the current, near-limit and signed-out providers", () => {
     const providers = [
-      provider("current"),
+      provider("current", claude),
       provider("low", { usageLimits: used(95) }),
       provider("out", { auth: { status: "unauthenticated" } }),
       provider("ok"),
     ];
     expect(pick(providers)?.modelSelection).toEqual({ instanceId: "ok", model: "big" });
+  });
+
+  it("skips other accounts of the company that limited the thread", () => {
+    const current = provider("current", claude);
+    const second = provider("second", claude);
+    expect(pick([current, second])).toBeNull();
+    expect(pick([current, second, provider("codex")], ["second", "codex"])?.modelSelection).toEqual(
+      { instanceId: "codex", model: "big" },
+    );
+  });
+
+  it("skips companies known to be limited", () => {
+    const providers = [
+      provider("current", { driver: ProviderDriverKind.make("antigravity") }),
+      provider("a"),
+      provider("b", claude),
+    ];
+    expect(pick(providers, [], ["codex"])?.modelSelection.instanceId).toBe("b");
+    expect(pick(providers, [], ["codex", "claudeAgent"])).toBeNull();
   });
 
   it("never picks a model that is near its limit", () => {

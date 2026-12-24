@@ -117,7 +117,7 @@ import {
   parseHandoffComposerCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
-import { formatHandoffPromptForFreshTurn } from "@t3tools/client-runtime/compact-handoff";
+import { formatHandoffPromptForFreshTurn } from "@t3tools/shared/compactHandoff";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,

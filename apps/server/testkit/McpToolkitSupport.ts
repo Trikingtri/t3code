@@ -296,7 +296,7 @@ export const makeScriptedProviderAdapter = (options: {
         }),
         events: Stream.fromQueue(events),
         ensureThread: ({ threadId }) => {
-          const id = ProviderThreadId.make(`provider-thread:${threadId}`);
+          const id = ProviderThreadId.make(`provider-thread:${options.instanceId}:${threadId}`);
           return Effect.succeed(
             makeProviderThread(threadId, id, now, {
               driver: options.driver,
@@ -304,7 +304,7 @@ export const makeScriptedProviderAdapter = (options: {
               providerSessionId: input.providerSessionId,
               nativeThreadRef: {
                 driver: options.driver,
-                nativeId: `native:${threadId}`,
+                nativeId: `native:${options.instanceId}:${threadId}`,
                 strength: "strong",
               },
               firstRunOrdinal: null,

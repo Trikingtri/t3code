@@ -638,13 +638,19 @@ export function delegatedDeliveryStartRetry(
   return retryTaskIds.size === 0 ? undefined : { retryTaskIds, delayMs };
 }
 
+/** The run whose work this one carries on after a restart or a usage limit cut it. */
+export const continuedRunId = (
+  run: Pick<OrchestrationV2Run, "restartContinuationOfRunId" | "usageLimitSwitchOfRunId">,
+) => run.restartContinuationOfRunId ?? run.usageLimitSwitchOfRunId;
+
+/** The end of the chain of runs that carry on `run`. */
 export function latestRestartContinuation(
   runs: ReadonlyArray<OrchestrationV2Run>,
   run: OrchestrationV2Run,
 ): OrchestrationV2Run {
   let current = run;
   for (let hops = 0; hops < runs.length; hops++) {
-    const next = runs.find((candidate) => candidate.restartContinuationOfRunId === current.id);
+    const next = runs.find((candidate) => continuedRunId(candidate) === current.id);
     if (next === undefined) break;
     current = next;
   }

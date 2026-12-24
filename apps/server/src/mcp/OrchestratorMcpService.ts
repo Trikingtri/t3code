@@ -1876,6 +1876,10 @@ const make = Effect.gen(function* () {
 
   const loadProviders = providerRegistry.getProviders;
 
+  const loadSettings = serverSettings.getSettings.pipe(
+    Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+  );
+
   /** The folder the composer's model picker scans for this thread. */
   const parentWorkspaceCwd = (parent: Pick<OrchestrationV2ThreadProjection, "thread">) =>
     parent.thread.worktreePath
@@ -1955,9 +1959,7 @@ const make = Effect.gen(function* () {
   const instanceDefaultModel = Effect.fn("OrchestratorMcpService.instanceDefaultModel")(function* (
     provider: ServerProvider,
   ) {
-    const settings = yield* serverSettings.getSettings.pipe(
-      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-    );
+    const settings = yield* loadSettings;
     const starred = new Set(
       (settings.favorites ?? [])
         .filter((favorite) => favorite.provider === provider.instanceId)
@@ -1969,6 +1971,73 @@ const make = Effect.gen(function* () {
     );
     return (models.find((model) => starred.has(model.slug)) ?? models[0] ?? provider.models[0])
       ?.slug;
+  });
+
+  /** The user's helper order, over the providers this caller can delegate to. */
+  const helperRouting = Effect.fn("OrchestratorMcpService.helperRouting")(function* (input: {
+    readonly settings: Effect.Success<typeof loadSettings>;
+    readonly projectId: ProjectId | undefined;
+    readonly providers: ReadonlyArray<ServerProvider>;
+  }) {
+    if (input.settings.helperProviderOrder.length === 0) return undefined;
+    const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
+    return resolveHelperRouting({
+      order: input.settings.helperProviderOrder,
+      providers: input.providers.filter(
+        (provider) =>
+          (input.projectId === undefined ||
+            resolveProjectProviderInstanceEnabled(
+              input.settings,
+              input.projectId,
+              provider.instanceId,
+            )) &&
+          providerConstraints(provider, orchestrationCapableInstanceIds.has(provider.instanceId))
+            .length === 0,
+      ),
+      now: yield* Clock.currentTimeMillis,
+    });
+  });
+
+  /**
+   * Where the user's helper order sends a task whose caller named no provider, model or options.
+   * Undefined leaves the caller's own model: no order is set, no provider in it has room, or the
+   * first with room is the caller's own.
+   */
+  const helperTarget = Effect.fn("OrchestratorMcpService.helperTarget")(function* (input: {
+    readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
+    readonly runtimeMode: OrchestratorMcpDelegateTaskInput["runtimeMode"];
+    readonly providers: ReadonlyArray<ServerProvider>;
+  }) {
+    const { modelSelection, projectId } = input.parent.thread;
+    const runtimeMode =
+      input.runtimeMode === undefined || input.runtimeMode === "inherit"
+        ? input.parent.thread.runtimeMode
+        : input.runtimeMode;
+    const settings = yield* loadSettings;
+    const routing = yield* helperRouting({ settings, projectId, providers: input.providers });
+    for (const { providerInstanceId, avoidModels = [] } of routing?.order ?? []) {
+      const provider = input.providers.find(
+        (candidate) => candidate.instanceId === providerInstanceId,
+      );
+      if (provider === undefined) continue;
+      if (providerInstanceId === modelSelection.instanceId) {
+        const own = advertisedModel(provider, modelSelection.model)?.slug ?? modelSelection.model;
+        if (!avoidModels.includes(own)) return undefined;
+      }
+      // Stepping down to a stricter mode would leave an unattended helper waiting for approvals.
+      if (
+        provider.supportedRuntimeModes?.length &&
+        !provider.supportedRuntimeModes.includes(runtimeMode)
+      ) {
+        continue;
+      }
+      const usable = provider.models
+        .filter((model) => !model.isLegacy && !avoidModels.includes(model.slug))
+        .toSorted((a, b) => Number(b.isDefault ?? false) - Number(a.isDefault ?? false));
+      const model = yield* instanceDefaultModel({ ...provider, models: usable });
+      if (model !== undefined) return { providerInstanceId, model };
+    }
+    return undefined;
   });
 
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
@@ -3150,9 +3219,7 @@ const make = Effect.gen(function* () {
       const { parent, limits } = yield* loadCaller(scope, []);
       const cwd = parent === undefined ? undefined : yield* parentWorkspaceCwd(parent);
       const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
-      const settings = yield* serverSettings.getSettings.pipe(
-        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-      );
+      const settings = yield* loadSettings;
       const enabledForCaller = (provider: ServerProvider) =>
         parent === undefined ||
         resolveProjectProviderInstanceEnabled(
@@ -3249,15 +3316,10 @@ const make = Effect.gen(function* () {
       const searchTerms = foldSearchText(input.search ?? "")
         .split(/\s+/)
         .filter(Boolean);
-      const helpers = resolveHelperRouting({
-        order: settings.helperProviderOrder,
-        providers: providers.filter(
-          (provider) =>
-            enabledForCaller(provider) &&
-            providerConstraints(provider, orchestrationCapableInstanceIds.has(provider.instanceId))
-              .length === 0,
-        ),
-        now: yield* Clock.currentTimeMillis,
+      const helpers = yield* helperRouting({
+        settings,
+        projectId: parent?.thread.projectId,
+        providers,
       });
       return {
         parentThreadId: parent?.thread.id ?? null,
@@ -3382,11 +3444,25 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const cwd = yield* parentWorkspaceCwd(parent);
+      const namesTarget =
+        input.target?.providerInstanceId !== undefined ||
+        input.target?.driverKind !== undefined ||
+        input.target?.model !== undefined ||
+        input.target?.options !== undefined;
+      const helper =
+        namesTarget || isRetryOfAcceptedDelegation
+          ? undefined
+          : yield* helperTarget({
+              parent,
+              runtimeMode: input.runtimeMode,
+              providers: withWorkspaceModels(providers, cwd),
+            });
       const target = yield* resolveTargetRechecking({
         parent,
-        target: input.target,
+        target: helper ?? input.target,
         providers,
-        cwd: yield* parentWorkspaceCwd(parent),
+        cwd,
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });

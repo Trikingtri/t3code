@@ -40,6 +40,21 @@ export default workflow(
 - Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and subfolders are ignored (put shared helpers in a subfolder; edits to them reload the workflows that import them).
 - **Versioning**: Keep older workflow versions defined while they have unfinished runs; bump `version` to deploy new steps alongside active runs.
 
+## Leave a long task running
+
+The ready-made `long-task` workflow works through a list of steps while you are away. Copy the [`t3-long-task` skill folder](../../skills/t3-long-task/SKILL.md) into your agent's skills folder, turn on **Settings → Labs → Workflows**, then tell your agent something like "run this overnight". It agrees the steps and a check command with you before it starts.
+
+- **Small chats:** Each step gets a new thread and a short brief, so tokens are not spent re-reading a long chat. All steps share one separate copy (a Git worktree) of your project. Your own checkout is only used if you ask for it, and nothing is pushed or merged.
+- **Proof, not promises:** After each step, T3 Code runs your check command, such as your tests. If it fails, the agent gets the end of the output to fix. Without a check, the result says "not verified".
+- **It gives up sensibly:** The task stops after the same failure three times in a row, or after five attempts at a step, and says what to do next. When an AI reports a usage limit, the task waits and tries again for up to 12 hours.
+- **Look at changed tests:** The result lists changed files that can affect the check, in case an agent made it pass the wrong way.
+
+Your computer must stay on and awake. **Keep awake while agents work** only covers agent turns, not checks or waits for a usage limit, so also turn off automatic sleep (on a Mac laptop, keep the lid open and the charger in).
+
+Workflows cannot see how many tokens agents use, so the limits are attempts and time, not a token budget.
+
+Failed checks are counted without using AI. When one has failed in three different tasks, the result says so, and you can ask your agent to start `suggest-fix`. It makes one AI request for a single suggestion and asks you to accept it. Accepting only notes it and shows you the text; you apply it.
+
 ## Wait for delegated work
 
 If a later step needs the result of delegated work, give `T3.agent` a `returns` schema. In the `brief`, tell the agent to end its turn while it waits and call `t3_submit_output` when the result arrives.

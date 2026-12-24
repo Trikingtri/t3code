@@ -58,6 +58,12 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
 
+## Switch AI at a usage limit
+
+When a usage limit blocks a thread, T3 Code can continue it on the next AI in your **Subtask provider order**. If the limit resets within 30 minutes, it waits instead. It never switches to a second account with the same company, or to a weaker model from that company.
+
+This is off by default. Turn on **Settings → Threads → Switch AI at usage limits** on web and desktop, or use the same switch under **Usage limits** in the mobile app's server settings.
+
 ## Connect a CLIProxyAPI hub
 
 Open **Settings → Providers → Usage providers → Add hub**, choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.

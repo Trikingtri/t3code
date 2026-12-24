@@ -1,4 +1,4 @@
-import { createThreadHandoffStore } from "@t3tools/client-runtime/compact-handoff";
+import { createThreadHandoffStore } from "@t3tools/client-runtime/thread-handoff-store";
 
 import { writeFileAtomically } from "../lib/atomic-file";
 

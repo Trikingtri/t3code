@@ -567,6 +567,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "auto-switch-on-limit",
+    title: msg("Switch AI at usage limits"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit handoff fallback provider continue")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

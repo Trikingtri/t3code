@@ -74,6 +74,7 @@ import type {
 import {
   IDLE_COMPACTION_TEXT,
   idleCompactionOf,
+  isDelegatedAppThread,
   isProviderNativeSubagentThread,
   isQueuedProviderThreadPlaceholder,
   OrchestrationV2AppThreadJson as OrchestrationV2AppThreadJsonSchema,
@@ -268,7 +269,21 @@ export type ProjectionLimitRecoveryCandidate = Pick<
 > & {
   /** Set when the latest run is a continuation the provider refused with no later reset. */
   readonly refusedContinuationOfRunId?: RunId;
+  /** Another agent drives the thread; see `isDelegatedAppThread`. */
+  readonly delegated?: boolean;
 };
+
+/** A usage limit that ended a run, or that holds a running one. */
+export interface ProjectionUsageLimitHit {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly at: DateTime.Utc;
+  readonly resetAt: string | null;
+  /** The thread and its latest run, when that run waits for nothing but this limit. */
+  readonly blocked: {
+    readonly thread: OrchestrationV2AppThread;
+    readonly run: OrchestrationV2Run;
+  } | null;
+}
 
 type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & { readonly latestRunModel: string };
 
@@ -683,7 +698,7 @@ export interface ProjectionRecordFilter {
   readonly throughRunId?: RunId;
   /** Stop keeps the live queue, latest runs, and older runs with work it still owns. */
   readonly stopRunIds?: ReadonlyArray<RunId>;
-  /** For each run in `runIds`, follows its earliest restart continuation at each hop. */
+  /** For each run in `runIds`, follows its earliest restart continuation or limit switch at each hop. */
   readonly includeRestartContinuations?: true;
   /** Keeps only the run referenced by this message's current `run_id`. */
   readonly runForMessageId?: MessageId;
@@ -1050,6 +1065,21 @@ export interface ProjectionStoreV2Shape {
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
   ) => Effect.Effect<number | null, ProjectionStoreV2Error>;
+  readonly getUsageLimitHits: (options: {
+    readonly since: DateTime.Utc;
+    readonly threadId?: ThreadId;
+  }) => Effect.Effect<ReadonlyArray<ProjectionUsageLimitHit>, ProjectionStoreV2Error>;
+  /** Threads a usage limit moved, or is about to move, to another provider. */
+  readonly getLimitSwitchedThreads: (since: DateTime.Utc) => Effect.Effect<
+    ReadonlyArray<{
+      readonly thread: OrchestrationV2AppThread;
+      /** A run is queued or active. */
+      readonly busy: boolean;
+      /** The run on the other provider waits in the queue, but for no turn. */
+      readonly stalled: boolean;
+    }>,
+    ProjectionStoreV2Error
+  >;
   readonly getSettlementCandidates: (
     threadId?: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ProjectionSettlementCandidate>, ProjectionStoreV2Error>;
@@ -5228,14 +5258,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           SELECT run_id FROM orchestration_v2_projection_runs
           WHERE +thread_id = ${threadId} AND run_id IN (${knownIds})
           UNION
-          SELECT (
+          SELECT COALESCE((
             SELECT continuation.run_id
             FROM orchestration_v2_projection_runs AS continuation
               INDEXED BY orchestration_v2_projection_runs_restart_continuation_idx
             WHERE continuation.thread_id = ${threadId} AND json_valid(continuation.payload_json)
               AND json_extract(continuation.payload_json, '$.restartContinuationOfRunId') = +run_chain.run_id
             ORDER BY continuation.ordinal ASC LIMIT 1
-          ) FROM run_chain WHERE run_chain.run_id IS NOT NULL
+          ), (
+            SELECT switched.run_id
+            FROM orchestration_v2_projection_runs AS source
+            CROSS JOIN orchestration_v2_projection_runs AS switched
+              ON switched.thread_id = source.thread_id AND switched.ordinal > source.ordinal
+            WHERE source.run_id = +run_chain.run_id AND source.thread_id = ${threadId}
+              AND json_extract(switched.payload_json, '$.usageLimitSwitchOfRunId') = source.run_id
+            ORDER BY switched.ordinal ASC LIMIT 1
+          )) FROM run_chain WHERE run_chain.run_id IS NOT NULL
         )
         SELECT run_id FROM run_chain WHERE run_id IS NOT NULL
       )`;
@@ -7233,6 +7271,28 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ), 0)`;
     };
 
+    const latestExecutedRunOfT = sql`(
+      SELECT latest.run_id FROM orchestration_v2_projection_runs latest
+      WHERE latest.thread_id = t.thread_id
+        AND latest.status <> 'queued'
+        AND NOT (
+          latest.status = 'cancelled'
+          AND json_extract(latest.payload_json, '$.startedAt') IS NULL
+        )
+      -- latestExecutedRun: the run that ended last (runRanAfter).
+      ORDER BY latest.completed_at IS NULL DESC, latest.completed_at DESC,
+        latest.ordinal DESC, latest.run_id DESC
+      LIMIT 1
+    )`;
+    const latestRootErrorOfR = sql`(
+      SELECT error.turn_item_id FROM orchestration_v2_projection_turn_items error
+      WHERE error.thread_id = t.thread_id AND error.run_id = r.run_id
+        AND error.type = 'error' AND error.status = 'failed'
+        AND error.node_id IS json_extract(r.payload_json, '$.rootNodeId')
+      ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
+      LIMIT 1
+    )`;
+
     const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
       function* (options: Parameters<ProjectionStoreV2Shape["getLimitRecoveryCandidates"]>[0]) {
         const rows = yield* sql<{
@@ -7266,27 +7326,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               LIMIT 1
             ) AS last_error
           FROM orchestration_v2_projection_threads t
-          INNER JOIN orchestration_v2_projection_runs r ON r.run_id = (
-            SELECT latest.run_id FROM orchestration_v2_projection_runs latest
-            WHERE latest.thread_id = t.thread_id
-              AND latest.status <> 'queued'
-              AND NOT (
-                latest.status = 'cancelled'
-                AND json_extract(latest.payload_json, '$.startedAt') IS NULL
-              )
-            -- latestExecutedRun: the run that ended last (runRanAfter).
-            ORDER BY latest.completed_at IS NULL DESC, latest.completed_at DESC,
-              latest.ordinal DESC, latest.run_id DESC
-            LIMIT 1
-          ) AND r.status = 'failed'
-          INNER JOIN orchestration_v2_projection_turn_items item ON item.turn_item_id = (
-            SELECT error.turn_item_id FROM orchestration_v2_projection_turn_items error
-            WHERE error.thread_id = t.thread_id AND error.run_id = r.run_id
-              AND error.type = 'error' AND error.status = 'failed'
-              AND error.node_id IS json_extract(r.payload_json, '$.rootNodeId')
-            ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
-            LIMIT 1
-          )
+          INNER JOIN orchestration_v2_projection_runs r ON r.run_id = ${latestExecutedRunOfT}
+            AND r.status = 'failed'
+          INNER JOIN orchestration_v2_projection_turn_items item
+            ON item.turn_item_id = ${latestRootErrorOfR}
           ${refusedSourceOf("c1", "r")}
           ${refusedSourceOf("c2", "c1")}
           ${refusedSourceOf("c3", "c2")}
@@ -7411,6 +7454,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             pendingRuntimeRequest: null,
             limitRecovery: thread.limitRecovery ?? null,
             snoozedUntil: thread.snoozedUntil ?? null,
+            delegated: isDelegatedAppThread(thread),
           });
         }
         return candidates;
@@ -7453,6 +7497,142 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         INDEXED BY orchestration_v2_projection_runs_recovery_idx
       WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
     `;
+
+    const getUsageLimitHits = Effect.fn("ProjectionStore.getUsageLimitHits")(
+      function* (options: Parameters<ProjectionStoreV2Shape["getUsageLimitHits"]>[0]) {
+        const inThread = (alias: string) =>
+          options.threadId === undefined
+            ? sql`1`
+            : sql`${sql.literal(alias)}.thread_id = ${options.threadId}`;
+        const rows = yield* sql<{
+          readonly provider_instance_id: string;
+          readonly updated_at: string;
+          readonly reset_at: string | null;
+          readonly thread_json: string | null;
+          readonly run_json: string;
+        }>`
+          WITH hit AS MATERIALIZED (
+            -- Spelled as in 099_BackgroundRecoveryIndexes so the partial index serves it.
+            SELECT item.turn_item_id, item.run_id, 0 AS held, item.ordinal, item.updated_at,
+              json_extract(item.payload_json, '$.failure.resetAt') AS reset_at
+            FROM orchestration_v2_projection_turn_items item
+            WHERE item.type = 'error' AND item.status = 'failed'
+              AND CASE WHEN json_valid(item.payload_json) THEN
+                json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
+                ELSE 0 END
+              AND ${inThread("item")}
+              AND julianday(item.updated_at) > julianday(${DateTime.formatIso(options.since)})
+            UNION ALL
+            SELECT item.turn_item_id, item.run_id, 1, item.ordinal, item.updated_at,
+              json_extract(item.payload_json, '$.usageLimit.resetAt')
+            FROM (${recoveryRuns}) active
+            CROSS JOIN orchestration_v2_projection_turn_items item
+              ON item.thread_id = active.thread_id AND item.type = 'system_notice'
+              AND item.run_id = json_extract(active.payload_json, '$.id')
+            WHERE active.status = 'running' AND ${inThread("active")}
+              AND json_type(item.payload_json, '$.usageLimit') = 'object'
+          )
+          SELECT r.provider_instance_id, hit.updated_at, hit.reset_at, r.payload_json AS run_json,
+            CASE WHEN t.deleted_at IS NULL
+              AND t.archived_at IS NULL
+              AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
+              AND t.provider_instance_id = r.provider_instance_id
+              AND r.run_id = ${latestExecutedRunOfT}
+              AND NOT (
+                json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id
+                AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 0
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_runs queued
+                WHERE queued.thread_id = t.thread_id AND queued.status = 'queued'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_runtime_requests request
+                WHERE request.thread_id = t.thread_id AND request.status = 'pending'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_turn_items stop
+                WHERE stop.thread_id = t.thread_id AND stop.run_id = r.run_id
+                  AND stop.type = 'run_interrupt_request'
+              )
+              AND CASE WHEN hit.held THEN
+                -- The turn moved on, or someone wrote to it, once a later row exists.
+                NOT EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_turn_items later
+                  WHERE later.run_id = r.run_id AND later.ordinal > hit.ordinal
+                    AND later.type NOT IN ('system_notice', 'error', 'notification', 'checkpoint')
+                )
+                -- An interrupt drops the results of delegated work that is still running.
+                AND NOT EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_subagents task
+                  WHERE task.thread_id = t.thread_id
+                    AND task.status IN ('pending', 'running', 'waiting')
+                    AND json_extract(task.payload_json, '$.origin') = 'app_owned'
+                )
+              ELSE hit.turn_item_id = ${latestRootErrorOfR} END
+            THEN t.payload_json END AS thread_json
+          FROM hit
+          INNER JOIN orchestration_v2_projection_runs r ON r.run_id = hit.run_id
+            AND (hit.held OR r.status = 'failed')
+          INNER JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+          ORDER BY hit.updated_at, hit.turn_item_id
+        `;
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.gen(function* () {
+            return {
+              providerInstanceId: ProviderInstanceId.make(row.provider_instance_id),
+              at: DateTime.makeUnsafe(row.updated_at),
+              resetAt: row.reset_at,
+              blocked:
+                row.thread_json === null
+                  ? null
+                  : {
+                      thread: yield* decodeThreadPayload(row.thread_json),
+                      run: yield* decodeRunPayload(row.run_json),
+                    },
+            };
+          }),
+        );
+      },
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
+    const getLimitSwitchedThreads = Effect.fn("ProjectionStore.getLimitSwitchedThreads")(
+      function* (since: DateTime.Utc) {
+        const rows = yield* sql<{
+          readonly payload_json: string;
+          readonly busy: number;
+          readonly stalled: number;
+        }>`
+          WITH open AS MATERIALIZED (${recoveryRuns}),
+          waiting AS MATERIALIZED (
+            SELECT thread_id FROM open
+            WHERE status = 'queued' AND json_extract(payload_json, '$.queueHeld') IS NOT 1
+              AND json_extract(payload_json, '$.usageLimitSwitchOfRunId') IS NOT NULL
+          )
+          SELECT t.payload_json, t.thread_id IN (SELECT thread_id FROM open) AS busy,
+            t.thread_id IN (SELECT thread_id FROM waiting)
+              AND t.thread_id NOT IN (SELECT thread_id FROM open WHERE status <> 'queued')
+              AS stalled
+          FROM orchestration_v2_projection_threads t
+          WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+            AND (t.thread_id IN (SELECT thread_id FROM waiting)
+              OR (t.updated_at > ${DateTime.formatIso(since)}
+                AND json_type(t.payload_json, '$.limitSwitch') = 'object'))
+          ORDER BY t.thread_id
+        `;
+        return yield* Effect.forEach(rows, (row) =>
+          decodeThreadPayload(row.payload_json).pipe(
+            Effect.map((thread) => ({
+              thread,
+              busy: row.busy === 1,
+              stalled: row.stalled === 1,
+            })),
+          ),
+        );
+      },
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
 
     // An OR here parses every idle thread's payload. Collect rowids from the two
     // indexes so SQLite reads each matching provider thread once, in table order.
@@ -14611,6 +14791,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getProviderControlContext: readOnReader(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
+      getUsageLimitHits: readOnReader(getUsageLimitHits),
+      getLimitSwitchedThreads: readOnReader(getLimitSwitchedThreads),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       getUnreadableThreadIds: readOnReader(getUnreadableThreadIds),
       getThreadSnapshot: readOnReader(getThreadSnapshot),

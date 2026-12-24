@@ -50,7 +50,7 @@ import {
   resolveComposerChipRange,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
-import { formatHandoffPromptForFreshTurn } from "@t3tools/client-runtime/compact-handoff";
+import { formatHandoffPromptForFreshTurn } from "@t3tools/shared/compactHandoff";
 import {
   type ComposerTrigger,
   detectComposerTrigger,

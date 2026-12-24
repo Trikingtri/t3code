@@ -6617,6 +6617,42 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("marks the notice of a limit holding the turn until that limit clears", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const resetsAt = 1791991200;
+      const resetAt = DateTime.formatIso(DateTime.makeUnsafe(resetsAt * 1000));
+      const limit = (status: string) =>
+        F.rateLimit({ status, rateLimitType: "five_hour", resetsAt });
+      yield* h.startTurn("Continue.");
+      yield* h.claude.emitAll([
+        limit("rejected"),
+        limit("rejected"),
+        limit("allowed"),
+        limit("rejected"),
+        F.informational("Seen every limit."),
+      ]);
+      yield* h.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) =>
+          e.turnItem.type === "system_notice" && e.turnItem.message.includes("Seen every limit"),
+      );
+      const notices = h.harness
+        .eventsOf("turn_item.updated")
+        .flatMap((e) =>
+          e.turnItem.type === "system_notice" && e.turnItem.message.includes("usage limit reached")
+            ? [e.turnItem]
+            : [],
+        );
+      assert.deepEqual(
+        notices.map(({ usageLimit }) => usageLimit),
+        [{ resetAt }, undefined, { resetAt }],
+      );
+      assert.equal(notices[1]?.id, notices[0]?.id);
+      assert.isAbove(notices[2]!.ordinal, notices[0]!.ordinal);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each([
     { name: "parent limit", parentErrors: ["rate_limit"], expectedLimit: true },
     {

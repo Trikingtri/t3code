@@ -562,6 +562,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.autoResumeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads
       ? [gt`Resume after usage limits`]
       : []),
+    ...(settings.autoSwitchOnLimit !== DEFAULT_UNIFIED_SETTINGS.autoSwitchOnLimit
+      ? [gt`Switch AI at usage limits`]
+      : []),
     ...(settings.snoozeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads
       ? [gt`Snooze until limits reset`]
       : []),
@@ -769,6 +772,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       helperProviderOrder: DEFAULT_UNIFIED_SETTINGS.helperProviderOrder,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
+      autoSwitchOnLimit: DEFAULT_UNIFIED_SETTINGS.autoSwitchOnLimit,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
@@ -2247,6 +2251,20 @@ export function ThreadsSettingsPanel() {
                 updateSettings({ autoResumeLimitedThreads: Boolean(checked) })
               }
               aria-label={gt`Resume after usage limits`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("auto-switch-on-limit")}
+          description={gt`When a usage limit blocks a thread, continue it on the next AI in your subtask provider order. T3 Code waits instead if the limit resets within 30 minutes.`}
+          settingKeys={["autoSwitchOnLimit"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["autoSwitchOnLimit"]}
+              checked={settings.autoSwitchOnLimit}
+              onCheckedChange={(checked) => updateSettings({ autoSwitchOnLimit: Boolean(checked) })}
+              aria-label={gt`Switch AI at usage limits`}
             />
           }
         />
